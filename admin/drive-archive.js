@@ -153,7 +153,7 @@ async function runArchive({ teamId, cutoff, setLoading }) {
     const r = rondas[i];
     setLoading(true, `Arquivando ${i + 1}/${rondas.length}...`);
     try {
-      const { blob, items } = await gerarPdfParaRonda(r.id);
+      const { blob, items, occurrences } = await gerarPdfParaRonda(r.id);
       const dateStr = (r.finished_at || r.started_at).slice(0, 10).replace(/-/g, "");
       const who = slug(r.profiles?.full_name || "funcionario");
       const filename = `Ronda_${dateStr}_${who}_${r.id.slice(0, 8)}.pdf`;
@@ -168,6 +168,14 @@ async function runArchive({ teamId, cutoff, setLoading }) {
         if (removeError) throw removeError;
         const ids = items.filter((it) => it.photo_storage_path).map((it) => it.id);
         const { error: updateError } = await supabase.from("ronda_items").update({ photo_storage_path: null }).in("id", ids);
+        if (updateError) throw updateError;
+      }
+      // Fotos de ocorrências já estão dentro do PDF: liberam espaço também.
+      const occWithPhoto = occurrences.filter((o) => o.photo_storage_path);
+      if (occWithPhoto.length > 0) {
+        const { error: removeError } = await supabase.storage.from("ronda-photos").remove(occWithPhoto.map((o) => o.photo_storage_path));
+        if (removeError) throw removeError;
+        const { error: updateError } = await supabase.from("ronda_occurrences").update({ photo_storage_path: null }).in("id", occWithPhoto.map((o) => o.id));
         if (updateError) throw updateError;
       }
       const { error: archivedError } = await supabase.from("rondas")

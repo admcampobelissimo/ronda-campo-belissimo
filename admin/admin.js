@@ -280,6 +280,7 @@ function wireLugares() {
   });
 
   wirePlaceDrag(select);
+  if (select.value) loadLugares(select.value);
 }
 
 async function loadLugares(teamId) {
@@ -548,7 +549,7 @@ async function loadHistorico(teamId) {
   if (!teamId) { el.innerHTML = ""; return; }
   const { data, error } = await supabase
     .from("rondas")
-    .select("id, turno, frequency, started_at, finished_at, archived_at, drive_file_link, profiles(full_name)")
+    .select("id, turno, frequency, started_at, finished_at, archived_at, drive_file_link, profiles(full_name), ronda_occurrences(count)")
     .eq("team_id", teamId)
     .order("started_at", { ascending: false })
     .limit(100);
@@ -565,6 +566,7 @@ async function loadHistorico(teamId) {
         <div>
           <strong>${r.profiles ? r.profiles.full_name : "—"}</strong>
           <span>${formatDate(r.started_at)} • ${r.turno || (r.frequency ? FREQ_LABELS[r.frequency] : "—")} • ${r.finished_at ? "concluída" : "em andamento"}${r.archived_at ? " • arquivada no Drive" : ""}</span>
+          ${r.ronda_occurrences?.[0]?.count ? `<span class="occ-flag">⚠ ${r.ronda_occurrences[0].count} ocorrência(s)</span>` : ""}
         </div>
         <div class="ronda-header-actions">
           ${r.archived_at && r.drive_file_link
@@ -613,8 +615,8 @@ async function excluirRonda(rondaId, card) {
   if (!confirm("Excluir esta ronda? Isso apaga todas as fotos, confirmações e observações registradas nela — não pode ser desfeito.")) return;
   setLoading(true, "Excluindo ronda...");
   try {
-    const { items } = await fetchRondaItemsData(rondaId);
-    const paths = items.filter((it) => it.photo_storage_path).map((it) => it.photo_storage_path);
+    const { items, occurrences } = await fetchRondaItemsData(rondaId);
+    const paths = [...items, ...occurrences].filter((it) => it.photo_storage_path).map((it) => it.photo_storage_path);
 
     const { error } = await supabase.from("rondas").delete().eq("id", rondaId);
     if (error) throw error;
@@ -636,11 +638,27 @@ async function excluirRonda(rondaId, card) {
 async function renderRondaItems(rondaId, container) {
   container.innerHTML = `<p class="admin-empty">Carregando...</p>`;
   try {
-    const { items } = await fetchRondaItemsData(rondaId);
-    if (items.length === 0) {
+    const { items, occurrences } = await fetchRondaItemsData(rondaId);
+    if (items.length === 0 && occurrences.length === 0) {
       container.innerHTML = `<p class="admin-empty">Nenhuma área registrada nesta ronda.</p>`;
       return;
     }
+    const occurrencesHtml = (await Promise.all(occurrences.map(async (o) => {
+      let url = null;
+      if (o.photo_storage_path) {
+        const { data } = await supabase.storage.from("ronda-photos").createSignedUrl(o.photo_storage_path, 3600);
+        url = data ? data.signedUrl : null;
+      }
+      return `
+        <div class="ronda-item occ-item">
+          <div class="ronda-item-title">
+            ⚠ Ocorrência • ${escapeHtml(o.place_name)}
+            <span>${formatDateTime(o.captured_at)}</span>
+          </div>
+          <p class="ronda-item-obs">${escapeHtml(o.description)}</p>
+          ${url ? `<img src="${url}" class="ronda-item-photo" alt="Foto da ocorrência">` : ""}
+        </div>`;
+    }))).join("");
     const withUrls = await Promise.all(items.map(async (it) => {
       let url = null;
       if (it.photo_storage_path) {
@@ -649,7 +667,7 @@ async function renderRondaItems(rondaId, container) {
       }
       return { ...it, url };
     }));
-    container.innerHTML = withUrls.map((it) => `
+    container.innerHTML = occurrencesHtml + withUrls.map((it) => `
       <div class="ronda-item">
         <div class="ronda-item-title">
           ${it.sub_places ? it.sub_places.name : "—"}

@@ -41,6 +41,28 @@ export function drainQueue(onProgress) {
               { onConflict: "ronda_id,sub_place_id" }
             );
             if (upsertError) throw upsertError;
+          } else if (job.kind === "occurrence") {
+            // Ocorrência relatada em um lugar: texto e, se houver, uma foto.
+            let path = null;
+            if (job.dataUrl) {
+              path = `${job.teamId}/${job.employeeId}/${job.rondaId}/occ-${job.occurrenceId}.jpg`;
+              const { error: uploadError } = await supabase.storage
+                .from("ronda-photos")
+                .upload(path, await dataUrlToBlob(job.dataUrl), { contentType: "image/jpeg", upsert: true });
+              if (uploadError) throw uploadError;
+            }
+            const { error: upsertError } = await supabase.from("ronda_occurrences").upsert(
+              {
+                id: job.occurrenceId,
+                ronda_id: job.rondaId,
+                place_name: job.placeName,
+                description: job.description,
+                photo_storage_path: path,
+                captured_at: job.capturedAt
+              },
+              { onConflict: "id" }
+            );
+            if (upsertError) throw upsertError;
           } else {
             const blob = await dataUrlToBlob(job.dataUrl);
             const path = storagePath(job);

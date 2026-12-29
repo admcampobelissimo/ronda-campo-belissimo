@@ -359,6 +359,42 @@ create policy "operacional update own ronda photos" on storage.objects for updat
     and (storage.foldername(name))[2] = auth.uid()::text
   );
 
+-- ------------------------------------------------------------
+-- OCORRÊNCIAS (texto + foto opcional, relatadas em um lugar da ronda)
+-- ------------------------------------------------------------
+create table public.ronda_occurrences (
+  id uuid primary key,
+  ronda_id uuid not null references public.rondas(id) on delete cascade,
+  place_name text not null,
+  description text not null,
+  photo_storage_path text,
+  captured_at timestamptz not null default now()
+);
+create index idx_occurrences_ronda on public.ronda_occurrences(ronda_id);
+alter table public.ronda_occurrences enable row level security;
+grant select, insert, update, delete on public.ronda_occurrences to authenticated, service_role;
+
+create policy "admins full access to occurrences" on public.ronda_occurrences for all
+  using (public.is_admin()) with check (public.is_admin());
+create policy "operacional read own team occurrences" on public.ronda_occurrences for select
+  using (exists (select 1 from public.rondas r where r.id = ronda_id and r.team_id = public.current_team_id()));
+create policy "operacional insert own occurrences" on public.ronda_occurrences for insert
+  with check (exists (select 1 from public.rondas r where r.id = ronda_id and r.employee_id = auth.uid()));
+create policy "operacional update own occurrences" on public.ronda_occurrences for update
+  using (exists (select 1 from public.rondas r where r.id = ronda_id and r.employee_id = auth.uid()))
+  with check (exists (select 1 from public.rondas r where r.id = ronda_id and r.employee_id = auth.uid()));
+create policy "operacional delete own occurrences" on public.ronda_occurrences for delete
+  using (exists (select 1 from public.rondas r where r.id = ronda_id and r.employee_id = auth.uid()));
+
+-- O colaborador só apaga do Storage as fotos de ocorrência que ele mesmo enviou.
+create policy "operacional delete own occurrence photos" on storage.objects for delete
+  using (
+    bucket_id = 'ronda-photos'
+    and (storage.foldername(name))[1] = public.current_team_id()::text
+    and (storage.foldername(name))[2] = auth.uid()::text
+    and storage.filename(name) like 'occ-%'
+  );
+
 -- ============================================================
 -- Fim do schema. Próximos passos (fazer nesta ordem):
 --   1) Rode este arquivo inteiro aqui no SQL Editor.

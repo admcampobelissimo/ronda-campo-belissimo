@@ -16,18 +16,46 @@ export async function fetchRondaItemsData(rondaId) {
 
   const { data: items, error: itemsError } = await supabase
     .from("ronda_items")
-    .select("id, sub_place_id, observation, captured_at, photo_storage_path, sub_places(name, place_id, requires_photo, places(name))")
+    .select("id, sub_place_id, observation, captured_at, photo_storage_path, sub_places(name, place_id, requires_photo, sort_order, places(name, sort_order))")
     .eq("ronda_id", rondaId);
   if (itemsError) throw itemsError;
 
-  return { ronda, items: items || [] };
+  // O banco não garante ordem: segue a ordem dos lugares e itens do cadastro.
+  const order = (i) => [i.sub_places?.places?.sort_order ?? 0, i.sub_places?.sort_order ?? 0];
+  const sorted = (items || []).sort((a, b) => order(a)[0] - order(b)[0] || order(a)[1] - order(b)[1]);
+
+  const { data: occurrences, error: occError } = await supabase
+    .from("ronda_occurrences")
+    .select("id, place_name, description, photo_storage_path, captured_at")
+    .eq("ronda_id", rondaId)
+    .order("captured_at", { ascending: true });
+  if (occError) throw occError;
+
+  return { ronda, items: sorted, occurrences: occurrences || [] };
+}
+
+// Baixa uma foto do Storage (bucket privado) como dataURL, para entrar no PDF.
+async function loadStoragePhoto(path) {
+  const { data } = await supabase.storage.from("ronda-photos").createSignedUrl(path, 3600);
+  if (!data) return null;
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.crossOrigin = "anonymous";
+    el.onload = () => resolve(el);
+    el.onerror = reject;
+    el.src = data.signedUrl;
+  });
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+  canvas.getContext("2d").drawImage(img, 0, 0);
+  return { dataUrl: canvas.toDataURL("image/jpeg", 0.85), width: img.naturalWidth, height: img.naturalHeight };
 }
 
 // Monta o PDF de uma ronda a partir dos dados do Supabase, buscando cada foto
 // via signed URL (o bucket é privado). Reaproveitado pelo botão individual
 // "Gerar PDF" do histórico e pelo arquivamento em lote pro Google Drive.
 export async function gerarPdfParaRonda(rondaId) {
-  const { ronda, items } = await fetchRondaItemsData(rondaId);
+  const { ronda, items, occurrences } = await fetchRondaItemsData(rondaId);
 
   const AREAS = [];
   const FLAT_AREAS = [];
@@ -52,25 +80,19 @@ export async function gerarPdfParaRonda(rondaId) {
     if (photoCache[subPlaceId] !== undefined) return photoCache[subPlaceId];
     const item = items.find((i) => i.sub_place_id === subPlaceId);
     if (!item || !item.photo_storage_path) { photoCache[subPlaceId] = null; return null; }
-    const { data } = await supabase.storage.from("ronda-photos").createSignedUrl(item.photo_storage_path, 3600);
-    if (!data) { photoCache[subPlaceId] = null; return null; }
-    const img = await new Promise((resolve, reject) => {
-      const el = new Image();
-      el.crossOrigin = "anonymous";
-      el.onload = () => resolve(el);
-      el.onerror = reject;
-      el.src = data.signedUrl;
-    });
-    const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
-    canvas.getContext("2d").drawImage(img, 0, 0);
-    const result = { dataUrl: canvas.toDataURL("image/jpeg", 0.85), width: img.naturalWidth, height: img.naturalHeight };
-    photoCache[subPlaceId] = result;
-    return result;
+    photoCache[subPlaceId] = await loadStoragePhoto(item.photo_storage_path);
+    return photoCache[subPlaceId];
   }
 
+  const occurrencesForPdf = await Promise.all(occurrences.map(async (o) => ({
+    placeName: o.place_name,
+    description: o.description,
+    timestamp: o.captured_at,
+    photo: o.photo_storage_path ? await loadStoragePhoto(o.photo_storage_path) : null
+  })));
+
   const blob = await gerarRelatorioPDF({
-    AREAS, FLAT_AREAS, stateAreas,
+    AREAS, FLAT_AREAS, stateAreas, occurrences: occurrencesForPdf,
     meta: {
       colaborador: ronda.profiles ? ronda.profiles.full_name : "—",
       equipe: ronda.teams ? ronda.teams.name : "—",
@@ -82,5 +104,5 @@ export async function gerarPdfParaRonda(rondaId) {
     logoUrl: "../assets/logo.png"
   });
 
-  return { blob, ronda, items };
+  return { blob, ronda, items, occurrences };
 }

@@ -1,7 +1,7 @@
 import { supabase } from "./supabase-client.js";
 import { login, logout, getSessionProfile } from "./auth.js";
 import { fetchTeam, fetchTeamPlaces, buildAreas, distinctFrequencies } from "./areas-repo.js";
-import { savePhoto, getPhoto, clearPhotos, enqueueUpload, removeUploadJob, updateQueuedObservation, clearUploadQueue } from "./db.js";
+import { savePhoto, getPhoto, clearPhotos, enqueueUpload, removeUploadJob, updateQueuedObservation, clearUploadQueue, getPendingUploads } from "./db.js";
 import { drainQueue, waitForDrain, initUploadQueueAutoSync } from "./upload-queue.js";
 import { gerarRelatorioPDF } from "./pdf-report.js";
 import { formatDateTime, formatDate, formatTime, pad } from "./format.js";
@@ -77,6 +77,9 @@ const loadingText = document.getElementById("loadingText");
 
 let activeAreaId = null;
 let lastPdfBlob = null;
+// Ocorrências sendo escritas (ainda não salvas), por nome do lugar.
+const occDrafts = new Map(); // lugar -> { text, photo }
+let occPhotoPlace = null;    // índice do lugar que está esperando a foto da ocorrência
 
 function showToast(msg, ms = 2600) {
   toastEl.textContent = msg;
@@ -245,7 +248,9 @@ btnIniciar.addEventListener("click", async () => {
       .single();
     if (error) throw error;
 
+    occDrafts.clear();
     state = {
+      occurrences: [],
       rondaId: data.id,
       employeeId: profile.id,
       teamId: profile.team_id,
@@ -310,10 +315,12 @@ function renderChecklist() {
       <details class="group" ${gi === 0 ? "open" : ""} data-group="${g.group}">
         <summary>
           ${g.group}
+          <span class="group-occ" data-group-occ="${gi}">${occBadge(g.group)}</span>
           <span class="group-count" data-group-count="${g.group}">${doneInGroup}/${groupAreas.length}</span>
         </summary>
         <div class="group-areas">
           ${groupAreas.map(areaCardHtml).join("")}
+          <div class="occ-block" data-occ="${gi}">${occBlockHtml(gi)}</div>
         </div>
       </details>`;
   }).join("");
@@ -335,9 +342,16 @@ function updateGroupCount(groupName) {
 }
 
 groupsContainer.addEventListener("click", (e) => {
+  const occBtn = e.target.closest('[data-action^="occ-"]');
+  if (occBtn) {
+    handleOccClick(occBtn);
+    return;
+  }
+
   const fotoBtn = e.target.closest('[data-action="foto"]');
   if (fotoBtn) {
     const card = fotoBtn.closest(".area-card");
+    occPhotoPlace = null;
     activeAreaId = card.dataset.id;
     cameraInput.value = "";
     cameraInput.click();
@@ -400,6 +414,10 @@ btnVoltar.addEventListener("click", () => {
 --------------------------------------------------------- */
 cameraInput.addEventListener("change", async (e) => {
   const file = e.target.files && e.target.files[0];
+  if (file && occPhotoPlace !== null) {
+    await attachOccPhoto(file);
+    return;
+  }
   if (!file || !activeAreaId) return;
   const area = FLAT_AREAS.find((a) => a.id === activeAreaId);
 
@@ -508,6 +526,168 @@ async function unmarkTick(area) {
   }
 }
 
+/* ---------------------------------------------------------
+   OCORRÊNCIAS (texto + foto opcional, em qualquer lugar)
+--------------------------------------------------------- */
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function occurrencesOf(placeName) {
+  return (state.occurrences || []).filter((o) => o.placeName === placeName);
+}
+
+function occBadge(placeName) {
+  const n = occurrencesOf(placeName).length;
+  return n ? `⚠ ${n}` : "";
+}
+
+function occBlockHtml(gi) {
+  const placeName = AREAS[gi].group;
+  const saved = occurrencesOf(placeName).map((o) => `
+    <div class="occ-item">
+      <div class="occ-item-head">
+        <span>⚠ Ocorrência • ${formatDateTime(o.timestamp)}</span>
+        <button type="button" class="occ-remove" data-action="occ-remove" data-occ-id="${o.id}">Excluir</button>
+      </div>
+      <p>${escapeHtml(o.description)}</p>
+      ${o.thumb ? `<img src="${o.thumb}" alt="Foto da ocorrência">` : ""}
+    </div>`).join("");
+
+  const draft = occDrafts.get(placeName);
+  const form = draft
+    ? `<div class="occ-form">
+        <textarea class="occ-text" placeholder="Descreva o que aconteceu...">${escapeHtml(draft.text)}</textarea>
+        ${draft.photo ? `<img src="${draft.photo.thumb}" alt="Foto da ocorrência">` : ""}
+        <button type="button" class="btn btn-secondary" data-action="occ-photo">📷 ${draft.photo ? "Trocar foto" : "Adicionar foto (opcional)"}</button>
+        <button type="button" class="btn btn-primary" data-action="occ-save">Salvar ocorrência</button>
+        <button type="button" class="occ-remove" data-action="occ-cancel">Cancelar</button>
+      </div>`
+    : `<button type="button" class="btn-occ" data-action="occ-open">⚠ Relatar ocorrência</button>`;
+
+  return saved + form;
+}
+
+function refreshOccBlock(gi) {
+  const block = groupsContainer.querySelector(`.occ-block[data-occ="${gi}"]`);
+  if (block) block.innerHTML = occBlockHtml(gi);
+  const badge = groupsContainer.querySelector(`[data-group-occ="${gi}"]`);
+  if (badge) badge.textContent = occBadge(AREAS[gi].group);
+}
+
+function handleOccClick(btn) {
+  const gi = Number(btn.closest(".occ-block").dataset.occ);
+  const placeName = AREAS[gi].group;
+  const action = btn.dataset.action;
+
+  if (action === "occ-open") {
+    occDrafts.set(placeName, { text: "", photo: null });
+    refreshOccBlock(gi);
+  } else if (action === "occ-cancel") {
+    occDrafts.delete(placeName);
+    refreshOccBlock(gi);
+  } else if (action === "occ-photo") {
+    activeAreaId = null;
+    occPhotoPlace = gi;
+    cameraInput.value = "";
+    cameraInput.click();
+  } else if (action === "occ-save") {
+    saveOccurrence(gi);
+  } else if (action === "occ-remove") {
+    removeOccurrence(gi, btn.dataset.occId);
+  }
+}
+
+async function attachOccPhoto(file) {
+  const gi = occPhotoPlace;
+  occPhotoPlace = null;
+  const draft = AREAS[gi] && occDrafts.get(AREAS[gi].group);
+  if (!draft) return;
+  setLoading(true, "Processando foto...");
+  try {
+    draft.photo = await processPhoto(file, new Date(), `Ocorrência - ${AREAS[gi].group}`);
+    refreshOccBlock(gi);
+  } catch (err) {
+    console.error(err);
+    showToast("Não foi possível processar a foto. Tente novamente.");
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function saveOccurrence(gi) {
+  const placeName = AREAS[gi].group;
+  const draft = occDrafts.get(placeName);
+  const description = draft ? draft.text.trim() : "";
+  if (!description) { showToast("Descreva a ocorrência antes de salvar."); return; }
+  occDrafts.delete(placeName); // evita salvar duas vezes com um toque duplo
+
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  try {
+    if (draft.photo) await savePhoto(`occ-${id}`, draft.photo);
+    const queueJobId = await enqueueUpload({
+      kind: "occurrence",
+      occurrenceId: id,
+      teamId: state.teamId,
+      employeeId: state.employeeId,
+      rondaId: state.rondaId,
+      placeName,
+      description,
+      dataUrl: draft.photo ? draft.photo.dataUrl : null,
+      capturedAt: now
+    });
+    if (!state.occurrences) state.occurrences = [];
+    state.occurrences.push({
+      id, placeName, description, timestamp: now, queueJobId,
+      hasPhoto: !!draft.photo,
+      thumb: draft.photo ? draft.photo.thumb : null
+    });
+    saveState(state);
+    drainQueue();
+    showToast("Ocorrência registrada.");
+  } catch (err) {
+    console.error(err);
+    occDrafts.set(placeName, draft);
+    showToast("Não foi possível salvar a ocorrência. Tente novamente.");
+  }
+  refreshOccBlock(gi);
+}
+
+async function removeOccurrence(gi, id) {
+  const occurrence = (state.occurrences || []).find((o) => o.id === id);
+  if (!occurrence || !confirm("Excluir esta ocorrência?")) return;
+  setLoading(true, "Excluindo ocorrência...");
+  try {
+    await waitForDrain();
+    const pending = (await getPendingUploads()).some((j) => j.id === occurrence.queueJobId);
+    if (pending) {
+      await removeUploadJob(occurrence.queueJobId); // ainda não foi enviada: basta tirar da fila
+    } else {
+      const { error } = await supabase.from("ronda_occurrences").delete().eq("id", id);
+      if (error) throw error;
+      if (occurrence.hasPhoto) {
+        await supabase.storage.from("ronda-photos").remove([`${state.teamId}/${state.employeeId}/${state.rondaId}/occ-${id}.jpg`]);
+      }
+    }
+    state.occurrences = state.occurrences.filter((o) => o.id !== id);
+    saveState(state);
+  } catch (err) {
+    console.error(err);
+    showToast("Não foi possível excluir agora. Verifique a internet e tente de novo.");
+  } finally {
+    setLoading(false);
+    refreshOccBlock(gi);
+  }
+}
+
+groupsContainer.addEventListener("input", (e) => {
+  if (!e.target.classList.contains("occ-text")) return;
+  const gi = Number(e.target.closest(".occ-block").dataset.occ);
+  const draft = occDrafts.get(AREAS[gi].group);
+  if (draft) draft.text = e.target.value;
+});
+
 function withTimeout(promise, ms, message) {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(message)), ms);
@@ -593,14 +773,24 @@ function processPhoto(file, now, areaName) {
 --------------------------------------------------------- */
 btnGerarRelatorio.addEventListener("click", async () => {
   const done = Object.values(state.areas).filter((a) => a.done).length;
-  if (done === 0) {
-    showToast("Registre ao menos uma foto antes de gerar o relatório.");
+  const occurrences = state.occurrences || [];
+  const unsaved = [...occDrafts].find(([, d]) => d.text.trim() || d.photo);
+  if (unsaved) {
+    showToast(`Há uma ocorrência não salva em ${unsaved[0]}. Salve ou cancele antes de gerar o relatório.`, 4500);
+    return;
+  }
+  if (done === 0 && occurrences.length === 0) {
+    showToast("Registre ao menos um item antes de gerar o relatório.");
     return;
   }
   setLoading(true, "Gerando relatório PDF...");
   try {
     const blob = await gerarRelatorioPDF({
       AREAS, FLAT_AREAS, stateAreas: state.areas,
+      occurrences: await Promise.all(occurrences.map(async (o) => ({
+        ...o,
+        photo: o.hasPhoto ? await getPhoto(`occ-${o.id}`) : null
+      }))),
       meta: {
         colaborador: state.colaborador,
         equipe: state.equipe,
