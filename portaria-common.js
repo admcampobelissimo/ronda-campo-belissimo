@@ -1,6 +1,11 @@
 // Listas e rótulos do livro de ocorrências da portaria, usados pela tela do
 // porteiro, pelo painel do administrador e pelo PDF.
-export const TURNOS = { diurno: "Diurno", noturno: "Noturno" };
+// As chaves são os valores gravados no banco (shift_reports.shift).
+export const TURNOS = {
+  diurno: "06:00 às 18:00",
+  noturno: "18:00 às 06:00",
+  intermediario: "13:00 às 21:24"
+};
 export const GRAVIDADES = { baixa: "Baixa", media: "Média", alta: "Alta" };
 export const SITUACOES = { pendente: "Pendente", resolvido: "Resolvido" };
 

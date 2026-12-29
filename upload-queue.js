@@ -42,7 +42,7 @@ export function drainQueue(onProgress) {
             );
             if (upsertError) throw upsertError;
           } else if (job.kind === "finish") {
-            // Encerramento da ronda: dados do turno e hora de conclusão.
+            // Encerramento da ronda.
             const { error: finishError } = await supabase.from("rondas").update(job.changes).eq("id", job.rondaId);
             if (finishError) throw finishError;
           } else if (job.kind === "occurrence") {

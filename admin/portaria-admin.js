@@ -20,7 +20,7 @@ export function initPortariaAdmin(helpers) {
 async function load() {
   const { data, error } = await supabase
     .from("shift_reports")
-    .select("id, shift, started_at, finished_at, profiles(full_name), teams(name), shift_occurrences(*)")
+    .select("id, shift, shift_team, started_at, finished_at, profiles(full_name), teams(name), shift_occurrences(*)")
     .order("started_at", { ascending: false })
     .limit(100);
   if (error) {
@@ -52,7 +52,7 @@ function render() {
       <div class="ronda-header" data-action="toggle">
         <div>
           <strong>${escapeHtml(r.profiles ? r.profiles.full_name : "—")}</strong>
-          <span>${formatDate(r.started_at)} • ${TURNOS[r.shift]} • ${r.finished_at ? `${formatTime(r.started_at)} às ${formatTime(r.finished_at)}` : "em andamento"}</span>
+          <span>${formatDate(r.started_at)} • ${TURNOS[r.shift]} • ${r.finished_at ? `encerrado às ${formatTime(r.finished_at)}` : "em andamento"}</span>
           <div data-status>${statusLine(r)}</div>
         </div>
         <div class="ronda-header-actions">
@@ -72,8 +72,9 @@ async function signedUrls(paths) {
 }
 
 async function renderItems(report, el) {
+  const team = `<p class="ronda-item-obs"><strong>No turno:</strong> ${escapeHtml((report.shift_team || []).join(", ") || "não informado")}</p>`;
   if (!report.shift_occurrences.length) {
-    el.innerHTML = `<p class="admin-empty">Nenhuma ocorrência neste turno.</p>`;
+    el.innerHTML = `${team}<p class="admin-empty">Nenhuma ocorrência neste turno.</p>`;
     return;
   }
   el.innerHTML = `<p class="admin-empty">Carregando...</p>`;
@@ -94,7 +95,7 @@ async function renderItems(report, el) {
         ${report.finished_at ? `<div class="func-actions"><button type="button" class="btn-secondary-sm" data-action="status">${o.status === "pendente" ? "Marcar como resolvido" : "Reabrir pendência"}</button></div>` : ""}
       </div>`;
   }));
-  el.innerHTML = html.join("");
+  el.innerHTML = team + html.join("");
 }
 
 async function onClick(e) {

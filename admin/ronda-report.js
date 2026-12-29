@@ -9,7 +9,7 @@ const FREQ_LABELS = { diaria: "Diária", semanal: "Semanal", mensal: "Mensal" };
 export async function fetchRondaItemsData(rondaId) {
   const { data: ronda, error: rondaError } = await supabase
     .from("rondas")
-    .select("id, turno, frequency, started_at, finished_at, shift_team, shift_started_at, shift_ended_at, team_id, profiles(full_name), teams(name)")
+    .select("id, turno, frequency, started_at, finished_at, team_id, profiles(full_name), teams(name)")
     .eq("id", rondaId)
     .single();
   if (rondaError) throw rondaError;
@@ -98,10 +98,7 @@ export async function gerarPdfParaRonda(rondaId) {
       equipe: ronda.teams ? ronda.teams.name : "—",
       turno: ronda.turno || null,
       frequency: ronda.frequency ? FREQ_LABELS[ronda.frequency] : null,
-      startedAt: ronda.started_at,
-      shiftTeam: ronda.shift_team,
-      shiftStartedAt: ronda.shift_started_at,
-      shiftEndedAt: ronda.shift_ended_at
+      startedAt: ronda.started_at
     },
     getPhoto,
     logoUrl: "../assets/logo.png"

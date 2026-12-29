@@ -66,12 +66,6 @@ create table public.rondas (
   -- Periodicidade escolhida ao iniciar a ronda, quando o time tem mais de
   -- uma cadastrada nos lugares (places.frequency). Null nos demais times.
   frequency public.place_frequency,
-  -- Quem estava no turno e o horário dele (informados pelo colaborador; não
-  -- confundir com started_at/finished_at, que são da ronda). Null em rondas
-  -- antigas.
-  shift_team text[],
-  shift_started_at timestamptz,
-  shift_ended_at timestamptz,
   started_at timestamptz not null default now(),
   finished_at timestamptz,
   archived_at timestamptz,
@@ -417,8 +411,9 @@ create table public.shift_reports (
   id uuid primary key,
   team_id uuid not null references public.teams(id),
   employee_id uuid not null references public.profiles(id),
-  shift text not null check (shift in ('diurno', 'noturno')),
-  started_at timestamptz not null,
+  shift text not null check (shift in ('diurno', 'noturno', 'intermediario')),
+  shift_team text[],  -- nomes de todos que estão no turno
+  started_at timestamptz not null,  -- abertura do livro; o horário do turno vem de shift
   finished_at timestamptz,
   created_at timestamptz not null default now()
 );

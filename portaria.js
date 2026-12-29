@@ -16,6 +16,7 @@ const photoInput = document.getElementById("portariaCameraInput");
 let ctx = null;
 let reports = [];     // turnos deste porteiro que ainda estão no aparelho
 let current = null;   // turno aberto. current.draft = ocorrência sendo escrita
+let editingShift = false; // corrigindo os dados do turno já aberto
 let summary = null;   // { text, blob, fileName } do último turno encerrado
 
 /* ---------------------------------------------------------
@@ -24,6 +25,7 @@ let summary = null;   // { text, blob, fileName } do último turno encerrado
 export async function startPortaria(context) {
   ctx = context;
   summary = null;
+  editingShift = false;
   reports = (await getReports()).filter((r) => r.employee_id === ctx.profile.id);
   current = reports.find((r) => !r.finished_at) || null;
 
@@ -113,10 +115,13 @@ async function sync() {
 // o banco recusa qualquer alteração do porteiro.
 async function syncReport(r) {
   if (!r.created) {
+    const team = r.shift_team;
     check(await supabase.from("shift_reports").upsert(
-      { id: r.id, team_id: r.team_id, employee_id: r.employee_id, shift: r.shift, started_at: r.started_at },
-      { onConflict: "id", ignoreDuplicates: true }
+      { id: r.id, team_id: r.team_id, employee_id: r.employee_id, shift: r.shift, shift_team: team, started_at: r.started_at },
+      { onConflict: "id" }
     ));
+    // Se os dados do turno foram corrigidos durante o envio, vai de novo.
+    if (r.shift_team !== team) { syncAgain = true; return; }
     r.created = true;
     await saveLocal(r);
   }
@@ -176,7 +181,7 @@ function updateSyncStatus() {
 --------------------------------------------------------- */
 function render(keepScroll = false) {
   if (summary) root.innerHTML = summaryHtml();
-  else if (!current) root.innerHTML = setupHtml();
+  else if (!current || editingShift) root.innerHTML = setupHtml();
   else if (current.draft) root.innerHTML = formHtml(current.draft);
   else root.innerHTML = shiftHtml();
   updateSyncStatus();
@@ -187,16 +192,30 @@ function options(list, selected) {
   return list.map(([value, label]) => `<option value="${escapeHtml(value)}" ${value === selected ? "selected" : ""}>${escapeHtml(label)}</option>`).join("");
 }
 
+function memberRowHtml(name) {
+  return `
+    <div class="turno-pessoa">
+      <input type="text" data-member aria-label="Nome de quem está no turno" placeholder="Nome completo" value="${escapeHtml(name)}">
+      <button type="button" class="occ-remove" data-action="member-remove">Remover</button>
+    </div>`;
+}
+
+// Abertura do turno, ou correção dos dados do turno já aberto.
 function setupHtml() {
-  const hour = new Date().getHours();
-  const suggested = hour >= 6 && hour < 18 ? "diurno" : "noturno";
+  const names = current && current.shift_team && current.shift_team.length ? current.shift_team : [ctx.profile.full_name];
   return `
     <div class="card">
-      <h1>Livro da Portaria</h1>
+      <h1>Livro de Ocorrências</h1>
       <p class="subtitle">${escapeHtml(ctx.profile.full_name)} • ${escapeHtml(ctx.team.name)}</p>
       <label for="ptTurno">Turno</label>
-      <select id="ptTurno">${options(Object.entries(TURNOS), suggested)}</select>
-      <button type="button" class="btn btn-primary btn-block" data-action="start">Iniciar turno</button>
+      <select id="ptTurno">${options([["", "Selecione..."], ...Object.entries(TURNOS)], current ? current.shift : "")}</select>
+      <label>Quem está no turno</label>
+      <div id="ptPessoas">${names.map(memberRowHtml).join("")}</div>
+      <button type="button" class="btn-occ btn-add" data-action="member-add">+ Adicionar pessoa</button>
+      ${current
+        ? `<button type="button" class="btn btn-primary btn-block" data-action="shift-save">Salvar dados do turno</button>
+           <button type="button" class="btn btn-link btn-block" data-action="shift-cancel">Cancelar</button>`
+        : `<button type="button" class="btn btn-primary btn-block" data-action="start">Iniciar turno</button>`}
       <p class="sync-status" data-sync></p>
     </div>`;
 }
@@ -205,8 +224,10 @@ function shiftHtml() {
   const list = [...current.occurrences].sort((a, b) => new Date(b.occurred_at) - new Date(a.occurred_at));
   return `
     <div class="card">
-      <h1>Turno ${TURNOS[current.shift].toLowerCase()}</h1>
-      <p class="subtitle">Iniciado em ${formatDate(current.started_at)} às ${formatTime(current.started_at)} • ${countLabel(list.length)}</p>
+      <h1>Turno ${TURNOS[current.shift]}</h1>
+      <p class="shift-team"><strong>No turno:</strong> ${escapeHtml((current.shift_team || []).join(", ") || "não informado")}
+        <button type="button" class="occ-remove" data-action="shift-edit">Corrigir</button></p>
+      <p class="subtitle">Livro aberto em ${formatDate(current.started_at)} às ${formatTime(current.started_at)} • ${countLabel(list.length)}</p>
       <button type="button" class="btn btn-primary btn-block" data-action="new">+ Registrar ocorrência</button>
       <button type="button" class="btn btn-secondary btn-block" data-action="finish">Encerrar turno e gerar PDF</button>
       <p class="sync-status" data-sync></p>
@@ -294,19 +315,56 @@ function summaryHtml() {
 /* ---------------------------------------------------------
    AÇÕES
 --------------------------------------------------------- */
+// Lê e valida turno e nomes na tela; null se faltar algo.
+function readShiftForm() {
+  const shift = document.getElementById("ptTurno").value;
+  if (!shift) { ctx.showToast("Selecione o turno."); return null; }
+  const shift_team = [...root.querySelectorAll("[data-member]")].map((i) => i.value.trim()).filter(Boolean);
+  if (!shift_team.length) { ctx.showToast("Informe o nome de todos que estão no turno."); return null; }
+  return { shift, shift_team };
+}
+
 const actions = {
+  "member-add"() {
+    const list = document.getElementById("ptPessoas");
+    list.insertAdjacentHTML("beforeend", memberRowHtml(""));
+    list.lastElementChild.querySelector("input").focus();
+  },
+  "member-remove"(btn) {
+    btn.closest(".turno-pessoa").remove();
+  },
+  "shift-edit"() {
+    editingShift = true;
+    render();
+  },
+  "shift-cancel"() {
+    editingShift = false;
+    render();
+  },
+  async "shift-save"() {
+    const form = readShiftForm();
+    if (!form) return;
+    Object.assign(current, form, { created: false }); // reenvia os dados do turno
+    editingShift = false;
+    render();
+    if (await saveLocal(current)) ctx.showToast("Dados do turno atualizados.");
+    sync();
+  },
+
   async start() {
+    const form = readShiftForm();
+    if (!form) return;
     const report = {
       id: crypto.randomUUID(),
       team_id: ctx.profile.team_id,
       employee_id: ctx.profile.id,
-      shift: document.getElementById("ptTurno").value,
+      ...form,
       started_at: new Date().toISOString(),
       finished_at: null,
       occurrences: [],
       deleted: [],    // [{ occurrenceId?, paths }] a apagar no servidor
       draft: null,
-      created: false  // já existe no servidor?
+      created: false  // dados do turno já estão no servidor?
     };
     current = report;
     reports.push(report);
@@ -403,6 +461,12 @@ const actions = {
   },
 
   async finish() {
+    // Turnos abertos antes de o app pedir os nomes.
+    if (!current.shift_team || !current.shift_team.length) {
+      actions["shift-edit"]();
+      ctx.showToast("Informe quem está no turno antes de encerrar.", 4500);
+      return;
+    }
     const n = current.occurrences.length;
     if (!confirm(n
       ? `Encerrar o turno com ${countLabel(n)}? Depois disso não será possível alterar.`
@@ -424,7 +488,7 @@ const actions = {
       const d = new Date(report.started_at);
       summary = {
         blob,
-        text: `Turno ${TURNOS[report.shift].toLowerCase()} de ${formatDate(report.started_at)}: ${countLabel(n)}.`,
+        text: `Turno ${TURNOS[report.shift]} de ${formatDate(report.started_at)}: ${countLabel(n)}.`,
         fileName: `Portaria_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${report.shift}.pdf`
       };
       current = null;

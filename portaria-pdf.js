@@ -23,7 +23,7 @@ function loadImage(dataUrl) {
 // PDF de um turno da portaria. Usado pelo porteiro (fotos locais) e pelo
 // administrador (fotos do Storage): quem chama decide via getPhotos.
 //
-// report: { shift, started_at, finished_at }
+// report: { shift, shift_team, started_at, finished_at }
 // occurrences: linhas no formato da tabela shift_occurrences
 // getPhotos: async (occurrence) => [dataUrl, ...]
 export async function gerarPdfPortaria({ report, colaborador, equipe, occurrences, getPhotos, logoUrl = "assets/logo.png" }) {
@@ -83,17 +83,19 @@ export async function gerarPdfPortaria({ report, colaborador, equipe, occurrence
   [
     ["Data", formatDate(report.started_at)],
     ["Turno", TURNOS[report.shift]],
-    ["Porteiro(a)", colaborador],
+    ["Pessoas no turno", (report.shift_team || []).join(", ") || "Não informado"],
+    ["Registrado por", colaborador],
     ["Equipe", equipe],
-    ["Início", formatDateTime(report.started_at)],
-    ["Encerramento", report.finished_at ? formatDateTime(report.finished_at) : "Turno em andamento"],
+    ["Livro aberto em", formatDateTime(report.started_at)],
+    ["Livro encerrado em", report.finished_at ? formatDateTime(report.finished_at) : "Turno em andamento"],
     ["Ocorrências", list.length ? `${list.length} (${pendentes} pendente${pendentes === 1 ? "" : "s"})` : "Nenhuma"]
   ].forEach(([label, value]) => {
     font("bold", 11.5, NAVY);
     doc.text(label + ":", margin, y);
     font("normal", 11.5, [60, 60, 60]);
-    doc.text(doc.splitTextToSize(String(value), contentW - 45)[0], margin + 45, y);
-    y += 7.5;
+    const lines = doc.splitTextToSize(String(value), contentW - 45);
+    doc.text(lines, margin + 45, y);
+    y += 7.5 + (lines.length - 1) * 5;
   });
   y += 5;
 

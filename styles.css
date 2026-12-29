@@ -566,6 +566,7 @@ input[type="text"]:focus, select:focus, textarea:focus {
 .person-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .person-row input:first-child { grid-column: 1 / -1; }
 .person-row .occ-remove { grid-column: 1 / -1; justify-self: end; }
+.shift-team { color: var(--text); }
 .turno-pessoa { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .turno-pessoa input { flex: 1; min-width: 0; }
 .btn-add { width: 100%; border-color: var(--navy-600); color: var(--navy-800); }

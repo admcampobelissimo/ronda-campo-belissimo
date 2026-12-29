@@ -1,6 +1,6 @@
 import { supabase } from "../supabase-client.js";
 import { getSessionProfile, logout, adminCreateEmployee, adminResetPassword } from "../auth.js";
-import { formatDateTime, formatDate, formatTime } from "../format.js";
+import { formatDateTime, formatDate } from "../format.js";
 import { fetchRondaItemsData, gerarPdfParaRonda } from "./ronda-report.js";
 import { initDriveArchive } from "./drive-archive.js";
 import { initPortariaAdmin } from "./portaria-admin.js";
@@ -656,24 +656,12 @@ async function excluirRonda(rondaId, card) {
   }
 }
 
-// Pessoas e horários do turno (rondas antigas não têm esses dados).
-function rondaShiftHtml(r) {
-  if (!r.shift_team || !r.shift_team.length) return "";
-  const when = (d) => (d ? `${formatDate(d)} ${formatTime(d)}` : "não informado");
-  return `
-    <div class="ronda-item">
-      <p class="ronda-item-obs"><strong>No turno:</strong> ${escapeHtml(r.shift_team.join(", "))}</p>
-      <p class="ronda-item-obs"><strong>Início do turno:</strong> ${when(r.shift_started_at)} • <strong>Fim:</strong> ${when(r.shift_ended_at)}</p>
-    </div>`;
-}
-
 async function renderRondaItems(rondaId, container) {
   container.innerHTML = `<p class="admin-empty">Carregando...</p>`;
   try {
-    const { ronda, items, occurrences } = await fetchRondaItemsData(rondaId);
-    const shiftHtml = rondaShiftHtml(ronda);
+    const { items, occurrences } = await fetchRondaItemsData(rondaId);
     if (items.length === 0 && occurrences.length === 0) {
-      container.innerHTML = shiftHtml + `<p class="admin-empty">Nenhuma área registrada nesta ronda.</p>`;
+      container.innerHTML = `<p class="admin-empty">Nenhuma área registrada nesta ronda.</p>`;
       return;
     }
     const occurrencesHtml = (await Promise.all(occurrences.map(async (o) => {
@@ -700,7 +688,7 @@ async function renderRondaItems(rondaId, container) {
       }
       return { ...it, url };
     }));
-    container.innerHTML = shiftHtml + occurrencesHtml + withUrls.map((it) => `
+    container.innerHTML = occurrencesHtml + withUrls.map((it) => `
       <div class="ronda-item">
         <div class="ronda-item-title">
           ${it.sub_places ? it.sub_places.name : "—"}
