@@ -56,3 +56,11 @@ manifest.webmanifest / sw.js   PWA (instalar como app, funcionar offline)
 assets/           logo e ícones do condomínio
 vendor/           biblioteca jsPDF (local, não depende de internet após o 1º carregamento)
 ```
+
+## Checklist do espaço (entrega e devolução ao morador)
+
+- Aba **Checklist do espaço**, para todos os funcionários, de qualquer equipe. Antes da festa, a pessoa faz a **entrega** (confere os itens e o morador assina). Depois, qualquer funcionário faz a **devolução** vendo como cada item estava. O PDF junta as duas.
+- O administrador acompanha na aba **Checklist do espaço** e ali cadastra espaços, itens, fotos, quantidades, valores e o termo. Espaço sem itens não aparece no app.
+- Cada festa guarda uma cópia dos itens e do termo do dia: mudar o cadastro não altera o que já foi assinado.
+- Rodar `migracao-festas.sql` uma vez no SQL Editor do Supabase (também em banco novo, depois do `schema.sql`). Ele já cadastra o Bistrô; as fotos dos itens ficam em `assets/checklist/`.
+- Código: `festas*.js` e `admin/festas-admin.js`.

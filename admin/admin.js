@@ -4,6 +4,7 @@ import { formatDateTime, formatDate } from "../format.js";
 import { fetchRondaItemsData, gerarPdfParaRonda } from "./ronda-report.js";
 import { initDriveArchive } from "./drive-archive.js";
 import { initPortariaAdmin } from "./portaria-admin.js";
+import { initFestasAdmin } from "./festas-admin.js";
 
 const toastEl = document.getElementById("toast");
 const loadingOverlay = document.getElementById("loadingOverlay");
@@ -54,6 +55,7 @@ let profile = null;
   wireFuncionarios();
   wireHistorico();
   initPortariaAdmin({ showToast, setLoading });
+  initFestasAdmin({ showToast, setLoading });
   initDriveArchive({ getTeams: () => teamsCache, showToast, setLoading });
 })();
 

@@ -5,11 +5,12 @@ import { savePhoto, getPhoto, clearPhotos, enqueueUpload, removeUploadJob, updat
 import { drainQueue, waitForDrain, initUploadQueueAutoSync } from "./upload-queue.js";
 import { gerarRelatorioPDF } from "./pdf-report.js";
 import { startPortaria, stopPortaria, portariaPendingCount } from "./portaria.js";
+import { startFestas, stopFestas, refreshFestas, festasPendingCount } from "./festas.js";
 import { formatDateTime, formatDate, formatTime, pad } from "./format.js";
 import { CONDO_NOME } from "./config.js";
 
 const STATE_KEY = "rondaCB_state_v1";
-const MODE_KEY = "rondaCB_modo"; // aba em uso (equipes que fazem ronda e portaria)
+const MODE_KEY = "rondaCB_modo"; // aba em uso
 const FREQ_LABELS = { diaria: "Diária", semanal: "Semanal", mensal: "Mensal" };
 
 /* ---------------------------------------------------------
@@ -44,6 +45,7 @@ const screenSetup = document.getElementById("screen-setup");
 const screenChecklist = document.getElementById("screen-checklist");
 const screenSummary = document.getElementById("screen-summary");
 const screenPortaria = document.getElementById("screen-portaria");
+const screenFestas = document.getElementById("screen-festas");
 const modeTabs = document.getElementById("modeTabs");
 const checklistFooter = document.getElementById("checklistFooter");
 
@@ -95,20 +97,23 @@ function setLoading(on, text) {
   loadingOverlay.hidden = !on;
   if (text) loadingText.textContent = text;
 }
-let doesBoth = false;          // a equipe faz ronda e livro de ocorrências?
+let modes = [];                // abas desta equipe: ronda, portaria, festas
 let lastRondaScreen = "setup"; // tela da ronda para onde a aba volta
 
 function showScreen(name) {
-  if (name !== "login" && name !== "portaria") lastRondaScreen = name;
-  modeTabs.hidden = !doesBoth || name === "login";
+  const mode = name === "portaria" || name === "festas" ? name : "ronda";
+  if (name !== "login" && mode === "ronda") lastRondaScreen = name;
+  modeTabs.hidden = name === "login";
   modeTabs.querySelectorAll("[data-mode]").forEach((tab) => {
-    tab.classList.toggle("active", (tab.dataset.mode === "portaria") === (name === "portaria"));
+    tab.hidden = !modes.includes(tab.dataset.mode);
+    tab.classList.toggle("active", tab.dataset.mode === mode);
   });
   screenLogin.hidden = name !== "login";
   screenSetup.hidden = name !== "setup";
   screenChecklist.hidden = name !== "checklist";
   screenSummary.hidden = name !== "summary";
   screenPortaria.hidden = name !== "portaria";
+  screenFestas.hidden = name !== "festas";
   checklistFooter.hidden = name !== "checklist";
   headerInfo.hidden = name === "login";
   window.scrollTo(0, 0);
@@ -118,7 +123,8 @@ modeTabs.addEventListener("click", (e) => {
   const tab = e.target.closest("[data-mode]");
   if (!tab) return;
   localStorage.setItem(MODE_KEY, tab.dataset.mode);
-  showScreen(tab.dataset.mode === "portaria" ? "portaria" : lastRondaScreen);
+  showScreen(tab.dataset.mode === "ronda" ? lastRondaScreen : tab.dataset.mode);
+  if (tab.dataset.mode === "festas") refreshFestas();
 });
 
 /* ---------------------------------------------------------
@@ -147,8 +153,9 @@ btnLogin.addEventListener("click", async () => {
 });
 
 btnLogout.addEventListener("click", async () => {
-  if (portariaPendingCount() && !confirm("Ainda há registros que não foram enviados. Eles ficam salvos neste aparelho e só serão enviados quando você entrar de novo. Sair mesmo assim?")) return;
+  if (portariaPendingCount() + festasPendingCount() && !confirm("Ainda há registros que não foram enviados. Eles ficam salvos neste aparelho e só serão enviados quando você entrar de novo. Sair mesmo assim?")) return;
   stopPortaria();
+  stopFestas();
   await logout();
   localStorage.removeItem(MODE_KEY);
   profile = null; team = null; state = null;
@@ -168,13 +175,22 @@ async function afterLogin() {
 
     updateHeader();
 
-    // O tipo da equipe define se ela faz a ronda, o livro de ocorrências ou os dois.
-    doesBoth = team.report_type === "ambos";
-    if (doesBoth || team.report_type === "ocorrencias") {
+    // O tipo da equipe define se ela faz a ronda, o livro de ocorrências ou
+    // os dois. O checklist do espaço é de todas.
+    modes = { ronda: ["ronda"], ocorrencias: ["portaria"], ambos: ["ronda", "portaria"] }[team.report_type].concat("festas");
+    // Volta para a aba em uso: o Android pode recarregar a página ao abrir
+    // a câmera no meio de um registro.
+    const savedMode = localStorage.getItem(MODE_KEY);
+    try {
+      await startFestas({ profile, processPhoto, showToast, setLoading });
+    } catch (err) {
+      console.error("Checklist do espaço indisponível (a ronda e o livro seguem normais):", err);
+    }
+    if (modes.includes("portaria")) {
       await startPortaria({ profile, team, places: rawPlaces.map((p) => p.name), processPhoto, showToast, setLoading });
     }
-    if (team.report_type === "ocorrencias") {
-      showScreen("portaria");
+    if (!modes.includes("ronda")) {
+      showScreen(savedMode === "festas" ? "festas" : "portaria");
       return;
     }
 
@@ -223,9 +239,7 @@ async function afterLogin() {
       initSetupScreen();
       showScreen("setup");
     }
-    // Volta para a aba em uso: o Android pode recarregar a página ao abrir
-    // a câmera no meio de uma ocorrência.
-    if (doesBoth && localStorage.getItem(MODE_KEY) === "portaria") showScreen("portaria");
+    if (savedMode !== "ronda" && modes.includes(savedMode)) showScreen(savedMode);
   } catch (err) {
     console.error(err);
     showToast("Não foi possível carregar as áreas da sua equipe.");

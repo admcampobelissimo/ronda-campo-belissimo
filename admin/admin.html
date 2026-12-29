@@ -29,6 +29,7 @@
     <button type="button" class="admin-tab" data-tab="funcionarios">Funcionários</button>
     <button type="button" class="admin-tab" data-tab="historico">Histórico</button>
     <button type="button" class="admin-tab" data-tab="portaria">Portaria</button>
+    <button type="button" class="admin-tab" data-tab="festas">Checklist do espaço</button>
   </nav>
 
   <!-- EQUIPES -->
@@ -123,6 +124,29 @@
       </select>
     </div>
     <div id="listaPortaria" class="admin-list"></div>
+  </section>
+
+  <!-- CHECKLIST DO ESPAÇO -->
+  <section id="tab-festas" class="admin-panel" hidden>
+    <div class="card">
+      <label for="filtroFestas">Mostrar</label>
+      <select id="filtroFestas">
+        <option value="todos">Todos os checklists</option>
+        <option value="abertas">Aguardando devolução</option>
+        <option value="problemas">Devolvidos com novos problemas</option>
+      </select>
+    </div>
+    <div id="listaFestas" class="admin-list"></div>
+    <div class="card">
+      <h2>Espaços e itens</h2>
+      <label for="novoEspacoNome">Novo espaço</label>
+      <input type="text" id="novoEspacoNome" placeholder="ex: Salão de festas">
+      <button type="button" id="btnCriarEspaco" class="btn btn-accent btn-block">Criar espaço</button>
+      <label for="selectEspaco">Editar espaço</label>
+      <select id="selectEspaco"></select>
+      <div id="configEspaco"></div>
+      <input type="file" id="inputFotoItem" accept="image/*" hidden>
+    </div>
   </section>
 
 </main>

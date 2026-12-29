@@ -104,7 +104,7 @@ label {
   color: var(--navy-800);
   margin: 14px 0 6px;
 }
-input[type="text"], input[type="datetime-local"], input[type="time"], select, textarea {
+input[type="text"], input[type="datetime-local"], input[type="time"], input[type="date"], input[type="number"], select, textarea {
   width: 100%;
   padding: 12px 14px;
   border: 1.5px solid var(--border);
@@ -571,3 +571,37 @@ input[type="text"]:focus, select:focus, textarea:focus {
 .btn-add { width: 100%; border-color: var(--navy-600); color: var(--navy-800); }
 .team-type { width: auto; padding: 7px 10px; font-size: 12.5px; }
 .photo-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* ============================================================
+   CHECKLIST DO ESPAÇO (entrega e devolução)
+============================================================ */
+#modeTabs { flex-wrap: wrap; overflow: visible; }
+.festa-titulo { font-size: 15px; color: var(--navy-800); margin: 20px 2px 4px; }
+.festa-cabecalho { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; }
+.festa-cabecalho .festa-titulo { margin: 0 2px; }
+.festa-alerta { color: var(--danger); font-weight: 600; }
+.festa-horas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+.festa-item { margin-top: 10px; padding: 14px; }
+.festa-item .choice-row { margin-top: 10px; }
+.festa-item-topo { display: flex; gap: 12px; align-items: center; }
+.festa-item-topo img { width: 84px; height: 84px; object-fit: contain; flex-shrink: 0; background: #fff; border: 1px solid var(--border); border-radius: 10px; }
+.festa-item-topo strong { display: block; color: var(--navy-800); font-size: 15px; }
+.festa-item-topo span { display: block; color: var(--text-muted); font-size: 13px; margin-top: 2px; }
+.festa-item-topo b { color: var(--text); }
+.festa-antes { font-size: 13px; margin: 10px 0 0; color: var(--success); font-weight: 600; }
+.festa-antes.ruim { color: var(--danger); }
+.festa-op { flex: 1; padding: 12px 6px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; color: var(--text-muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.festa-op.ok { background: var(--success); border-color: var(--success); color: #fff; }
+.festa-op.ruim { background: var(--danger); border-color: var(--danger); color: #fff; }
+.festa-problema .btn-add { margin-top: 10px; }
+.festa-lista { margin: 8px 0; padding-left: 20px; font-size: 14px; }
+.festa-termo { font-size: 13px; line-height: 1.5; white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 12px; }
+.festa-check { display: flex; align-items: center; gap: 10px; }
+.festa-check input { width: 20px; height: 20px; flex-shrink: 0; margin: 0; }
+.festa-assinatura { display: block; width: 100%; aspect-ratio: 5 / 2; background: #fff; border: 1.5px dashed var(--navy-600); border-radius: 10px; touch-action: none; }
+.festa-config { display: grid; grid-template-columns: 64px 1fr; gap: 10px; border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+.festa-config img { width: 64px; height: 64px; object-fit: contain; background: #fff; }
+.festa-config-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.festa-config-campos .larga { grid-column: 1 / -1; }
+.festa-config-campos label { margin: 0; font-size: 12px; }
+.festa-config .func-actions { grid-column: 1 / -1; }

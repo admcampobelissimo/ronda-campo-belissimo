@@ -1,4 +1,4 @@
-const CACHE_NAME = "ronda-cb-v6";
+const CACHE_NAME = "ronda-cb-v7";
 const STATIC_ASSETS = [
   "./vendor/jspdf.umd.min.js",
   "./assets/logo.svg",
@@ -51,6 +51,18 @@ self.addEventListener("fetch", (event) => {
           return res;
         })
         .catch(() => caches.match(event.request))
+    );
+  } else if (url.pathname.includes("/assets/checklist/")) {
+    // Fotos dos itens do checklist do espaço: guardadas ao aparecer pela primeira
+    // vez, para o checklist funcionar sem internet.
+    event.respondWith(
+      caches.match(event.request).then((cached) => cached || fetch(event.request).then((res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return res;
+      }))
     );
   } else {
     event.respondWith(
