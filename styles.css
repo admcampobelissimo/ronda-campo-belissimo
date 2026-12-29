@@ -104,7 +104,7 @@ label {
   color: var(--navy-800);
   margin: 14px 0 6px;
 }
-input[type="text"], input[type="datetime-local"], select, textarea {
+input[type="text"], input[type="datetime-local"], input[type="time"], select, textarea {
   width: 100%;
   padding: 12px 14px;
   border: 1.5px solid var(--border);
@@ -566,5 +566,7 @@ input[type="text"]:focus, select:focus, textarea:focus {
 .person-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .person-row input:first-child { grid-column: 1 / -1; }
 .person-row .occ-remove { grid-column: 1 / -1; justify-self: end; }
+.turno-pessoa { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.turno-pessoa input { flex: 1; min-width: 0; }
 .btn-add { width: 100%; border-color: var(--navy-600); color: var(--navy-800); }
 .team-type { width: auto; padding: 7px 10px; font-size: 12.5px; }

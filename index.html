@@ -59,6 +59,13 @@
         </select>
       </div>
 
+      <label>Quem está no turno</label>
+      <div id="turnoPessoas"></div>
+      <button type="button" id="btnAddPessoa" class="btn-occ btn-add">+ Adicionar pessoa</button>
+
+      <label for="inputInicioTurno">Horário em que o turno começou</label>
+      <input type="time" id="inputInicioTurno">
+
       <p class="resume-note" id="resumeNote" hidden></p>
 
       <button id="btnIniciar" class="btn btn-primary btn-block">Iniciar Ronda</button>
@@ -72,6 +79,10 @@
       <span class="progress-label" id="progressLabel">0/0 concluídas</span>
     </div>
     <div id="groupsContainer"></div>
+    <div class="card">
+      <label for="inputFimTurno">Horário em que o turno terminou</label>
+      <input type="time" id="inputFimTurno">
+    </div>
     <div class="footer-spacer"></div>
   </section>
 

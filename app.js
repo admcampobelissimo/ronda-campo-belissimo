@@ -1,7 +1,7 @@
 import { supabase } from "./supabase-client.js";
 import { login, logout, getSessionProfile } from "./auth.js";
 import { fetchTeam, fetchTeamPlaces, buildAreas, distinctFrequencies } from "./areas-repo.js";
-import { savePhoto, getPhoto, clearPhotos, enqueueUpload, removeUploadJob, updateQueuedObservation, clearUploadQueue, getPendingUploads } from "./db.js";
+import { savePhoto, getPhoto, clearPhotos, enqueueUpload, removeUploadJob, updateQueuedObservation, clearSentUploads, getPendingUploads } from "./db.js";
 import { drainQueue, waitForDrain, initUploadQueueAutoSync } from "./upload-queue.js";
 import { gerarRelatorioPDF } from "./pdf-report.js";
 import { startPortaria, stopPortaria, portariaPendingCount } from "./portaria.js";
@@ -53,6 +53,10 @@ const loginError = document.getElementById("loginError");
 const setupWelcome = document.getElementById("setupWelcome");
 const periodicidadeWrap = document.getElementById("periodicidadeWrap");
 const selectPeriodicidade = document.getElementById("selectPeriodicidade");
+const turnoPessoas = document.getElementById("turnoPessoas");
+const btnAddPessoa = document.getElementById("btnAddPessoa");
+const inputInicioTurno = document.getElementById("inputInicioTurno");
+const inputFimTurno = document.getElementById("inputFimTurno");
 const btnIniciar = document.getElementById("btnIniciar");
 const resumeNote = document.getElementById("resumeNote");
 
@@ -218,7 +222,71 @@ function updateHeader() {
 /* ---------------------------------------------------------
    TELA 1 - INÍCIO DA RONDA
 --------------------------------------------------------- */
+function pessoaRowHtml(name) {
+  return `
+    <div class="turno-pessoa">
+      <input type="text" aria-label="Nome de quem está no turno" placeholder="Nome completo" value="${escapeHtml(name)}">
+      <button type="button" class="occ-remove">Remover</button>
+    </div>`;
+}
+btnAddPessoa.addEventListener("click", () => {
+  turnoPessoas.insertAdjacentHTML("beforeend", pessoaRowHtml(""));
+  turnoPessoas.lastElementChild.querySelector("input").focus();
+});
+turnoPessoas.addEventListener("click", (e) => {
+  if (e.target.closest(".occ-remove")) e.target.closest(".turno-pessoa").remove();
+});
+
+// O colaborador informa só a hora; a data é deduzida para turnos que passam
+// da meia-noite. Início: o horário mais próximo de agora, aceitando até 2h à
+// frente (ronda começada pouco antes do turno).
+function resolveShiftStart(time, now = new Date()) {
+  const [h, m] = time.split(":").map(Number);
+  const d = new Date(now);
+  d.setHours(h, m, 0, 0);
+  const aheadHours = (d - now) / 3600000;
+  if (aheadHours > 2) d.setDate(d.getDate() - 1);
+  else if (aheadHours <= -22) d.setDate(d.getDate() + 1);
+  return d;
+}
+// Fim: a primeira vez que esse horário acontece depois do início.
+function resolveShiftEnd(time, startedAt) {
+  const [h, m] = time.split(":").map(Number);
+  const start = new Date(startedAt);
+  const d = new Date(start);
+  d.setHours(h, m, 0, 0);
+  if (d <= start) d.setDate(d.getDate() + 1);
+  return d;
+}
+
+// Lê e valida os dados do turno na tela inicial; null se faltar algo.
+function readShiftForm() {
+  const inputs = [...turnoPessoas.querySelectorAll("input")];
+  const names = inputs.map((i) => i.value.trim()).filter(Boolean);
+  if (names.length === 0) {
+    showToast("Informe o nome de todos que estão no turno.");
+    if (inputs[0]) inputs[0].focus();
+    return null;
+  }
+  if (!inputInicioTurno.value) {
+    showToast("Informe o horário em que o turno começou.");
+    inputInicioTurno.focus();
+    return null;
+  }
+  // Retomando sem mudar a hora: mantém a data já deduzida no início.
+  const unchanged = state && state.shiftStartedAt && formatTime(state.shiftStartedAt) === inputInicioTurno.value;
+  return {
+    shiftTeam: names,
+    shiftStartedAt: unchanged
+      ? state.shiftStartedAt
+      : resolveShiftStart(inputInicioTurno.value, state ? new Date(state.startedAt) : new Date()).toISOString()
+  };
+}
+
 function initSetupScreen() {
+  const names = state && state.shiftTeam ? state.shiftTeam : [profile.full_name];
+  turnoPessoas.innerHTML = names.map(pessoaRowHtml).join("");
+  inputInicioTurno.value = state && state.shiftStartedAt ? formatTime(state.shiftStartedAt) : "";
   periodicidadeWrap.hidden = !needsFrequency;
   setupWelcome.textContent = needsFrequency
     ? `${profile.full_name} • ${team ? team.name : ""} — selecione a periodicidade para iniciar.`
@@ -236,7 +304,13 @@ function initSetupScreen() {
 }
 
 btnIniciar.addEventListener("click", async () => {
+  const shift = readShiftForm();
+  if (!shift) return;
+
   if (state && state.rondaId) {
+    // O servidor recebe estes dados junto com o encerramento da ronda.
+    Object.assign(state, shift);
+    saveState(state);
     renderChecklist();
     showScreen("checklist");
     return;
@@ -256,7 +330,10 @@ btnIniciar.addEventListener("click", async () => {
     const startedAt = new Date().toISOString();
     const { data, error } = await supabase
       .from("rondas")
-      .insert({ employee_id: profile.id, team_id: profile.team_id, frequency, started_at: startedAt })
+      .insert({
+        employee_id: profile.id, team_id: profile.team_id, frequency, started_at: startedAt,
+        shift_team: shift.shiftTeam, shift_started_at: shift.shiftStartedAt
+      })
       .select()
       .single();
     if (error) throw error;
@@ -271,6 +348,8 @@ btnIniciar.addEventListener("click", async () => {
       equipe: team ? team.name : "",
       frequency,
       startedAt,
+      ...shift,
+      shiftEndTime: "",
       areas: {}
     };
     saveState(state);
@@ -320,7 +399,14 @@ function areaCardHtml(area) {
     </div>`;
 }
 
+inputFimTurno.addEventListener("input", () => {
+  if (!state) return;
+  state.shiftEndTime = inputFimTurno.value;
+  saveState(state);
+});
+
 function renderChecklist() {
+  inputFimTurno.value = state.shiftEndTime || "";
   groupsContainer.innerHTML = AREAS.map((g, gi) => {
     const groupAreas = FLAT_AREAS.filter((a) => a.group === g.group);
     const doneInGroup = groupAreas.filter((a) => state.areas[a.id] && state.areas[a.id].done).length;
@@ -796,6 +882,20 @@ btnGerarRelatorio.addEventListener("click", async () => {
     showToast("Registre ao menos um item antes de gerar o relatório.");
     return;
   }
+  // Rondas iniciadas antes de o app pedir os dados do turno.
+  if (!state.shiftTeam || !state.shiftStartedAt) {
+    initSetupScreen();
+    showScreen("setup");
+    showToast("Informe quem está no turno e o horário de início.", 4500);
+    return;
+  }
+  if (!state.shiftEndTime) {
+    inputFimTurno.scrollIntoView({ block: "center" });
+    inputFimTurno.focus();
+    showToast("Informe o horário em que o turno terminou.");
+    return;
+  }
+  const shiftEndedAt = resolveShiftEnd(state.shiftEndTime, state.shiftStartedAt).toISOString();
   setLoading(true, "Gerando relatório PDF...");
   try {
     const blob = await gerarRelatorioPDF({
@@ -808,17 +908,27 @@ btnGerarRelatorio.addEventListener("click", async () => {
         colaborador: state.colaborador,
         equipe: state.equipe,
         frequency: state.frequency ? FREQ_LABELS[state.frequency] : null,
-        startedAt: state.startedAt
+        startedAt: state.startedAt,
+        shiftTeam: state.shiftTeam,
+        shiftStartedAt: state.shiftStartedAt,
+        shiftEndedAt
       },
       getPhoto
     });
     lastPdfBlob = blob;
 
-    try {
-      await supabase.from("rondas").update({ finished_at: new Date().toISOString() }).eq("id", state.rondaId);
-    } catch (err) {
-      console.error("Falha ao marcar ronda como concluída (será sincronizado depois):", err);
-    }
+    // Vai pela fila para não se perder se o celular estiver sem internet.
+    await enqueueUpload({
+      kind: "finish",
+      rondaId: state.rondaId,
+      changes: {
+        finished_at: new Date().toISOString(),
+        shift_team: state.shiftTeam,
+        shift_started_at: state.shiftStartedAt,
+        shift_ended_at: shiftEndedAt
+      }
+    });
+    waitForDrain().then(() => drainQueue()); // segundo plano, depois do envio que já estiver em curso
 
     // A ronda está encerrada assim que o relatório é gerado — limpa o
     // ponteiro local pra ela imediatamente, senão o colaborador conseguia
@@ -871,7 +981,7 @@ btnDownload.addEventListener("click", () => {
 
 btnNovaRonda.addEventListener("click", async () => {
   await clearPhotos();
-  await clearUploadQueue();
+  await clearSentUploads();
   clearState();
   state = null;
   lastPdfBlob = null;

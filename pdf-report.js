@@ -171,6 +171,9 @@ export async function gerarRelatorioPDF({ AREAS, FLAT_AREAS, stateAreas, meta, g
   const info = [["Data", formatDate(meta.startedAt)], ["Colaborador", meta.colaborador], ["Equipe", meta.equipe]];
   if (meta.turno) info.push(["Turno", meta.turno]);
   if (meta.frequency) info.push(["Periodicidade", meta.frequency]);
+  if (meta.shiftTeam && meta.shiftTeam.length) info.push(["Pessoas no turno", meta.shiftTeam.join(", ")]);
+  if (meta.shiftStartedAt) info.push(["Início do turno", `${formatDate(meta.shiftStartedAt)} ${formatTime(meta.shiftStartedAt)}`]);
+  if (meta.shiftEndedAt) info.push(["Fim do turno", `${formatDate(meta.shiftEndedAt)} ${formatTime(meta.shiftEndedAt)}`]);
   info.push(
     ["Início da ronda", formatTime(meta.startedAt)],
     ["Áreas vistoriadas", `${done} de ${total}`],
@@ -184,8 +187,9 @@ export async function gerarRelatorioPDF({ AREAS, FLAT_AREAS, stateAreas, meta, g
     doc.text(label + ":", margin, y);
     doc.setFont(undefined, "normal");
     doc.setTextColor(60);
-    doc.text(String(value), margin + 55, y);
-    y += 9;
+    const lines = doc.splitTextToSize(String(value), contentW - 55);
+    doc.text(lines, margin + 55, y);
+    y += 9 + (lines.length - 1) * 5;
   });
   y += 3;
 

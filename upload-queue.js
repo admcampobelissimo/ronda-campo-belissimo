@@ -41,6 +41,10 @@ export function drainQueue(onProgress) {
               { onConflict: "ronda_id,sub_place_id" }
             );
             if (upsertError) throw upsertError;
+          } else if (job.kind === "finish") {
+            // Encerramento da ronda: dados do turno e hora de conclusão.
+            const { error: finishError } = await supabase.from("rondas").update(job.changes).eq("id", job.rondaId);
+            if (finishError) throw finishError;
           } else if (job.kind === "occurrence") {
             // Ocorrência relatada em um lugar: texto e, se houver, uma foto.
             let path = null;

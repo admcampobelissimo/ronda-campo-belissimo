@@ -66,6 +66,12 @@ create table public.rondas (
   -- Periodicidade escolhida ao iniciar a ronda, quando o time tem mais de
   -- uma cadastrada nos lugares (places.frequency). Null nos demais times.
   frequency public.place_frequency,
+  -- Quem estava no turno e o horário dele (informados pelo colaborador; não
+  -- confundir com started_at/finished_at, que são da ronda). Null em rondas
+  -- antigas.
+  shift_team text[],
+  shift_started_at timestamptz,
+  shift_ended_at timestamptz,
   started_at timestamptz not null default now(),
   finished_at timestamptz,
   archived_at timestamptz,

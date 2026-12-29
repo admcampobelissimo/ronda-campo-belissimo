@@ -122,11 +122,15 @@ export async function removeUploadJob(id) {
   });
 }
 
-export async function clearUploadQueue() {
+// Limpa da fila o que já foi enviado. O que ainda está pendente fica: uma
+// nova ronda não pode descartar fotos e dados da anterior que esperam internet.
+export async function clearSentUploads() {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_QUEUE, "readwrite");
-    tx.objectStore(STORE_QUEUE).clear();
+    const store = tx.objectStore(STORE_QUEUE);
+    const req = store.getAll();
+    req.onsuccess = () => req.result.filter((j) => j.status === "done").forEach((j) => store.delete(j.id));
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
