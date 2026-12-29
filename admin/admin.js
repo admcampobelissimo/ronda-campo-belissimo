@@ -3,6 +3,7 @@ import { getSessionProfile, logout, adminCreateEmployee, adminResetPassword } fr
 import { formatDateTime, formatDate } from "../format.js";
 import { fetchRondaItemsData, gerarPdfParaRonda } from "./ronda-report.js";
 import { initDriveArchive } from "./drive-archive.js";
+import { initPortariaAdmin } from "./portaria-admin.js";
 
 const toastEl = document.getElementById("toast");
 const loadingOverlay = document.getElementById("loadingOverlay");
@@ -52,6 +53,7 @@ let profile = null;
   wireLugares();
   wireFuncionarios();
   wireHistorico();
+  initPortariaAdmin({ showToast, setLoading });
   initDriveArchive({ getTeams: () => teamsCache, showToast, setLoading });
 })();
 
@@ -80,7 +82,7 @@ function wireTabs() {
 let teamsCache = [];
 
 async function loadEquipes() {
-  const { data, error } = await supabase.from("teams").select("id, name, created_at").order("name");
+  const { data, error } = await supabase.from("teams").select("*").order("name");
   if (error) { showToast("Erro ao carregar equipes."); return; }
   teamsCache = data || [];
   fillTeamSelects();
@@ -106,18 +108,36 @@ function renderEquipesList() {
   el.innerHTML = teamsCache.map((t) => `
     <div class="admin-row" data-id="${t.id}">
       <span>${t.name}</span>
-      <button type="button" class="btn-danger-sm" data-action="excluir-equipe">Excluir</button>
+      <div class="func-actions">
+        <select class="team-type" data-action="tipo-equipe" aria-label="O que a equipe ${t.name} preenche">
+          <option value="ronda">Ronda</option>
+          <option value="ocorrencias" ${t.report_type === "ocorrencias" ? "selected" : ""}>Portaria</option>
+        </select>
+        <button type="button" class="btn-danger-sm" data-action="excluir-equipe">Excluir</button>
+      </div>
     </div>`).join("");
 }
 
 function wireEquipes() {
+  document.getElementById("listaEquipes").addEventListener("change", async (e) => {
+    const select = e.target.closest('[data-action="tipo-equipe"]');
+    if (!select) return;
+    const { error } = await supabase.from("teams").update({ report_type: select.value }).eq("id", select.closest(".admin-row").dataset.id);
+    if (error) showToast("Erro ao mudar o tipo da equipe: " + error.message);
+    else showToast("Tipo da equipe atualizado. Vale a partir do próximo acesso do funcionário.");
+    await loadEquipes();
+  });
+
   document.getElementById("btnCriarEquipe").addEventListener("click", async () => {
     const input = document.getElementById("novaEquipeNome");
     const name = input.value.trim();
     if (!name) { showToast("Informe o nome da equipe."); return; }
     setLoading(true, "Criando equipe...");
     try {
-      const { error } = await supabase.from("teams").insert({ name });
+      const reportType = document.getElementById("novaEquipeTipo").value;
+      // Só envia o tipo quando é portaria: criar equipe de ronda continua
+      // funcionando mesmo antes da migração do banco.
+      const { error } = await supabase.from("teams").insert(reportType === "ronda" ? { name } : { name, report_type: reportType });
       if (error) throw error;
       input.value = "";
       await loadEquipes();

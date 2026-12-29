@@ -28,6 +28,7 @@
     <button type="button" class="admin-tab" data-tab="lugares">Lugares</button>
     <button type="button" class="admin-tab" data-tab="funcionarios">Funcionários</button>
     <button type="button" class="admin-tab" data-tab="historico">Histórico</button>
+    <button type="button" class="admin-tab" data-tab="portaria">Portaria</button>
   </nav>
 
   <!-- EQUIPES -->
@@ -36,6 +37,11 @@
       <h2>Nova equipe</h2>
       <label for="novaEquipeNome">Nome da equipe</label>
       <input type="text" id="novaEquipeNome" placeholder="ex: Manutenção">
+      <label for="novaEquipeTipo">O que esta equipe preenche</label>
+      <select id="novaEquipeTipo">
+        <option value="ronda" selected>Ronda (checklist)</option>
+        <option value="ocorrencias">Portaria (livro de ocorrências)</option>
+      </select>
       <button id="btnCriarEquipe" class="btn btn-accent btn-block">Criar equipe</button>
     </div>
     <div class="card">
@@ -103,6 +109,19 @@
       <button type="button" id="btnArquivar" class="btn btn-accent btn-block" disabled>Arquivar rondas antigas</button>
       <div id="driveArchiveResult" class="drive-archive-result"></div>
     </div>
+  </section>
+
+  <!-- PORTARIA -->
+  <section id="tab-portaria" class="admin-panel" hidden>
+    <div class="card">
+      <label for="filtroPortaria">Mostrar</label>
+      <select id="filtroPortaria">
+        <option value="todos">Todos os turnos</option>
+        <option value="ocorrencias">Só turnos com ocorrências</option>
+        <option value="pendentes">Só turnos com pendências</option>
+      </select>
+    </div>
+    <div id="listaPortaria" class="admin-list"></div>
   </section>
 
 </main>

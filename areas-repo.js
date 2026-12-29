@@ -1,7 +1,9 @@
 import { supabase } from "./supabase-client.js";
 
 export async function fetchTeam(teamId) {
-  const { data, error } = await supabase.from("teams").select("id, name").eq("id", teamId).single();
+  // "*" em vez de listar report_type: funciona também em um banco que ainda
+  // não recebeu a migração da portaria (migracao-portaria.sql).
+  const { data, error } = await supabase.from("teams").select("*").eq("id", teamId).single();
   if (error) throw error;
   return data;
 }

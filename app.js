@@ -4,6 +4,7 @@ import { fetchTeam, fetchTeamPlaces, buildAreas, distinctFrequencies } from "./a
 import { savePhoto, getPhoto, clearPhotos, enqueueUpload, removeUploadJob, updateQueuedObservation, clearUploadQueue, getPendingUploads } from "./db.js";
 import { drainQueue, waitForDrain, initUploadQueueAutoSync } from "./upload-queue.js";
 import { gerarRelatorioPDF } from "./pdf-report.js";
+import { startPortaria, stopPortaria, portariaPendingCount } from "./portaria.js";
 import { formatDateTime, formatDate, formatTime, pad } from "./format.js";
 import { CONDO_NOME } from "./config.js";
 
@@ -41,6 +42,7 @@ const screenLogin = document.getElementById("screen-login");
 const screenSetup = document.getElementById("screen-setup");
 const screenChecklist = document.getElementById("screen-checklist");
 const screenSummary = document.getElementById("screen-summary");
+const screenPortaria = document.getElementById("screen-portaria");
 const checklistFooter = document.getElementById("checklistFooter");
 
 const inputUsuario = document.getElementById("inputUsuario");
@@ -96,6 +98,7 @@ function showScreen(name) {
   screenSetup.hidden = name !== "setup";
   screenChecklist.hidden = name !== "checklist";
   screenSummary.hidden = name !== "summary";
+  screenPortaria.hidden = name !== "portaria";
   checklistFooter.hidden = name !== "checklist";
   headerInfo.hidden = name === "login";
   window.scrollTo(0, 0);
@@ -127,6 +130,8 @@ btnLogin.addEventListener("click", async () => {
 });
 
 btnLogout.addEventListener("click", async () => {
+  if (portariaPendingCount() && !confirm("Ainda há registros que não foram enviados. Eles ficam salvos neste aparelho e só serão enviados quando você entrar de novo. Sair mesmo assim?")) return;
+  stopPortaria();
   await logout();
   profile = null; team = null; state = null;
   showScreen("login");
@@ -144,6 +149,14 @@ async function afterLogin() {
     needsFrequency = distinctFrequencies(rawPlaces).length > 1;
 
     updateHeader();
+
+    // Equipe da portaria não faz ronda: preenche o livro de ocorrências.
+    if (team.report_type === "ocorrencias") {
+      await startPortaria({ profile, team, places: rawPlaces.map((p) => p.name), processPhoto, showToast, setLoading });
+      showScreen("portaria");
+      return;
+    }
+
     initUploadQueueAutoSync();
 
     const existing = loadState();

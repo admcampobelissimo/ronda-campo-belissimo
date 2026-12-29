@@ -6,7 +6,7 @@ const GOLD = [182, 141, 64];
 const GOLD_LIGHT = [212, 176, 106];
 const SUCCESS = [46, 125, 79];
 
-function loadImageAsBase64(url) {
+export function loadImageAsBase64(url) {
   return fetch(url).then((r) => r.blob()).then((blob) => new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
@@ -18,7 +18,7 @@ function loadImageAsBase64(url) {
 // Gera uma versão do logo pintada numa cor sólida (mantendo a transparência
 // original), para usar sobre o fundo escuro do cabeçalho — o logo original é
 // cinza claro e ficaria com contraste ruim direto sobre a faixa azul-marinho.
-function recolorLogo(dataUrl, color) {
+export function recolorLogo(dataUrl, color) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {

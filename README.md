@@ -29,6 +29,13 @@ Câmera, PWA "instalar app" e o botão "Compartilhar" só funcionam em conexão 
 - Botão "Compartilhar" (abre o menu nativo de compartilhamento do Android — WhatsApp, e-mail, Drive etc.) e "Baixar PDF" como alternativa.
 - Instalável como ícone na tela inicial do Android (PWA), com ícone e cores do condomínio.
 
+## Portaria (livro de ocorrências por turno)
+
+- Equipes do tipo **Portaria** (aba Equipes do painel) não fazem ronda: o porteiro abre um turno, registra as ocorrências e encerra, gerando o PDF. Turno sem nada também é encerrado, como "sem ocorrências".
+- O administrador acompanha na aba **Portaria**: filtra pendências, marca como resolvido, gera o PDF ou exclui.
+- Em banco já existente, rodar `migracao-portaria.sql` uma vez no SQL Editor do Supabase (banco novo: já está no `schema.sql`).
+- Código: `portaria*.js` e `admin/portaria-admin.js`. As listas de tipos e vínculos ficam em `portaria-common.js`.
+
 ## Observações / decisões tomadas
 
 - Nos dados enviados havia duas entradas "Torre Figueira" (uma com Academia/Sala de Ginástica, outra com os halls). Foram **unificadas em um único grupo "Torre Figueira"** com as 5 áreas. Se a intenção era manter a Academia como categoria separada, é só avisar que ajusto em `areas.js`.
