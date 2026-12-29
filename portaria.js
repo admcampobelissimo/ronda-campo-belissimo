@@ -3,13 +3,14 @@ import { putReport, deleteReport, getReports } from "./portaria-db.js";
 import { gerarPdfPortaria } from "./portaria-pdf.js";
 import { formatDate, formatTime, pad } from "./format.js";
 import { CONDO_NOME } from "./config.js";
-import { TURNOS, GRAVIDADES, SITUACOES, TIPOS, VINCULOS, escapeHtml, countLabel, occurrenceBodyHtml } from "./portaria-common.js";
+import { TURNOS, SITUACOES, TIPOS, VINCULOS, escapeHtml, countLabel, occurrenceBodyHtml } from "./portaria-common.js";
 
 const MAX_PHOTOS = 4;
 const BUCKET = "ronda-photos";
 
 const root = document.getElementById("screen-portaria");
-const photoInput = document.getElementById("portariaCameraInput");
+const cameraInput = document.getElementById("portariaCameraInput");
+const galleryInput = document.getElementById("portariaGalleryInput");
 
 // Dados da sessão: { profile, team, places, processPhoto, showToast, setLoading }.
 // Null quando ninguém da portaria está logado.
@@ -48,8 +49,19 @@ export async function startPortaria(context) {
       current = null;
     }
   }
+  if (current && current.draft) mergeOldFields(current.draft);
   render();
   sync();
+}
+
+// Providência e "quem foi avisado" já foram campos separados: em registros
+// daquela época, passam para o texto único ao serem editados.
+function mergeOldFields(d) {
+  if (d.action_taken) d.description += `\n\nProvidência: ${d.action_taken}`;
+  if (d.notified) d.description += `\n\nAvisado: ${d.notified}`;
+  d.action_taken = "";
+  d.notified = "";
+  return d;
 }
 
 export function stopPortaria() {
@@ -137,7 +149,8 @@ async function syncReport(r) {
     }
     check(await supabase.from("shift_occurrences").upsert({
       id: o.id, report_id: r.id, occurred_at: o.occurred_at, location: o.location,
-      category: o.category, severity: o.severity, description: o.description, people: o.people,
+      category: o.category, description: o.description, people: o.people,
+      severity: o.severity || "baixa", // obrigatório no banco, mas não é mais pedido nem mostrado
       action_taken: o.action_taken || null, notified: o.notified || null, status: o.status,
       photo_paths: o.photos.map((p) => photoPath(r, p))
     }, { onConflict: "id" }));
@@ -260,15 +273,13 @@ function formHtml(d) {
       <label for="ptTipo">Tipo</label>
       <select id="ptTipo" data-field="category">${options([["", "Selecione..."], ...TIPOS.map((t) => [t, t])], d.category)}</select>
 
-      <label>Gravidade</label>
-      ${choiceHtml("severity", GRAVIDADES, d.severity)}
 
       <label for="ptLocal">Local</label>
       <input type="text" id="ptLocal" data-field="location" list="ptLocais" autocomplete="off" placeholder="ex: Portaria principal, Torre Figueira 5º andar" value="${escapeHtml(d.location)}">
       <datalist id="ptLocais">${ctx.places.map((p) => `<option value="${escapeHtml(p)}">`).join("")}</datalist>
 
-      <label for="ptDescricao">O que aconteceu</label>
-      <textarea id="ptDescricao" data-field="description" rows="4" placeholder="Descreva os fatos com clareza">${escapeHtml(d.description)}</textarea>
+      <label for="ptDescricao">O que aconteceu e providência tomada</label>
+      <textarea id="ptDescricao" data-field="description" rows="7" placeholder="Descreva os fatos com clareza e o que foi feito">${escapeHtml(d.description)}</textarea>
 
       <label>Pessoas envolvidas (opcional)</label>
       ${d.people.map((p, i) => `
@@ -283,13 +294,11 @@ function formHtml(d) {
       <label>Fotos (opcional, até ${MAX_PHOTOS})</label>
       ${d.photos.length ? `<div class="photo-grid">${d.photos.map((p) => `
         <div><img src="${p.thumb}" alt="Foto da ocorrência"><button type="button" class="occ-remove" data-action="photo-remove" data-id="${p.id}">Remover</button></div>`).join("")}</div>` : ""}
-      ${d.photos.length < MAX_PHOTOS ? `<button type="button" class="btn-occ btn-add" data-action="photo-add">📷 Tirar foto</button>` : ""}
+      ${d.photos.length < MAX_PHOTOS ? `<div class="photo-buttons">
+        <button type="button" class="btn-occ btn-add" data-action="photo-camera">📷 Tirar foto</button>
+        <button type="button" class="btn-occ btn-add" data-action="photo-gallery">🖼️ Galeria</button>
+      </div>` : ""}
 
-      <label for="ptProvidencia">Providência tomada (opcional)</label>
-      <textarea id="ptProvidencia" data-field="action_taken" rows="2" placeholder="O que foi feito">${escapeHtml(d.action_taken)}</textarea>
-
-      <label for="ptAvisado">Quem foi avisado (opcional)</label>
-      <input type="text" id="ptAvisado" data-field="notified" placeholder="ex: zelador, síndico, polícia" value="${escapeHtml(d.notified)}">
 
       <label>Situação</label>
       ${choiceHtml("status", SITUACOES, d.status)}
@@ -376,14 +385,14 @@ const actions = {
   new() {
     openDraft({
       id: crypto.randomUUID(), isEdit: false, when: toLocalInput(new Date()),
-      category: "", severity: "baixa", location: "", description: "", people: [],
-      photos: [], action_taken: "", notified: "", status: "pendente"
+      category: "", location: "", description: "", people: [],
+      photos: [], status: ""
     });
   },
 
   edit(btn) {
     const o = current.occurrences.find((x) => x.id === btn.dataset.id);
-    openDraft({ ...structuredClone(o), isEdit: true, when: toLocalInput(new Date(o.occurred_at)) });
+    openDraft({ ...mergeOldFields(structuredClone(o)), isEdit: true, when: toLocalInput(new Date(o.occurred_at)) });
   },
 
   cancel() {
@@ -398,7 +407,8 @@ const actions = {
       new Date(when) > new Date(Date.now() + 60000) ? "A data e a hora não podem estar no futuro." :
       !d.category ? "Selecione o tipo da ocorrência." :
       !d.location.trim() ? "Informe o local." :
-      !d.description.trim() ? "Descreva o que aconteceu." :
+      !d.description.trim() ? "Descreva o que aconteceu e a providência tomada." :
+      !d.status ? "Informe a situação." :
       d.people.some((p) => !p.name.trim() && p.unit.trim()) ? "Informe o nome da pessoa envolvida." : null;
     if (problem) { ctx.showToast(problem); return; }
 
@@ -408,8 +418,6 @@ const actions = {
       occurred_at: new Date(when).toISOString(),
       location: d.location.trim(),
       description: d.description.trim(),
-      action_taken: d.action_taken.trim(),
-      notified: d.notified.trim(),
       people: d.people.filter((p) => p.name.trim()).map((p) => ({ ...p, name: p.name.trim(), unit: p.unit.trim() })),
       rev: old ? old.rev + 1 : 1,
       syncedRev: old ? old.syncedRev : 0
@@ -446,14 +454,8 @@ const actions = {
     render(true);
   },
 
-  async "photo-add"() {
-    photoInput.value = "";
-    // O Android pode fechar a página enquanto a câmera está aberta: o
-    // rascunho é gravado agora para ser retomado. Sem await, para o
-    // navegador aceitar a abertura da câmera como resultado do toque.
-    saveDraftNow();
-    photoInput.click();
-  },
+  "photo-camera"() { openPhotoInput(cameraInput); },
+  "photo-gallery"() { openPhotoInput(galleryInput); },
   "photo-remove"(btn) {
     current.draft.photos = current.draft.photos.filter((p) => p.id !== btn.dataset.id);
     saveDraftNow();
@@ -563,21 +565,44 @@ root.addEventListener("input", (e) => {
   draftTimer = setTimeout(() => { if (reports.includes(report)) saveLocal(report); }, 500);
 });
 
-photoInput.addEventListener("change", async () => {
-  const file = photoInput.files && photoInput.files[0];
+/* ---------------------------------------------------------
+   FOTOS (câmera ou galeria: o relato pode ser feito depois)
+--------------------------------------------------------- */
+function openPhotoInput(input) {
+  input.value = "";
+  // O Android pode fechar a página enquanto a câmera está aberta: o
+  // rascunho é gravado agora para ser retomado. Sem await, para o
+  // navegador aceitar a abertura da câmera como resultado do toque.
+  saveDraftNow();
+  input.click();
+}
+
+// O carimbo de uma foto da galeria diz que ela foi anexada, porque a hora
+// em que foi tirada não é conhecida.
+async function addPhotos(input, stampPrefix) {
   const draft = current && current.draft;
-  if (!file || !draft) return;
+  if (!draft || !input.files.length) return;
   const { setLoading, showToast, processPhoto } = ctx;
-  setLoading(true, "Processando foto...");
-  try {
-    const { dataUrl, thumb } = await processPhoto(file, new Date(), `Ocorrência${draft.location.trim() ? " - " + draft.location.trim() : ""}`);
-    draft.photos.push({ id: crypto.randomUUID(), dataUrl, thumb, uploaded: false });
-    saveDraftNow();
-    render(true);
-  } catch (err) {
-    console.error(err);
-    showToast("Não foi possível processar a foto. Tente novamente.");
-  } finally {
-    setLoading(false);
+  const room = MAX_PHOTOS - draft.photos.length;
+  const files = [...input.files].slice(0, room);
+  const place = draft.location.trim();
+  let failed = 0;
+  setLoading(true, files.length > 1 ? "Processando fotos..." : "Processando foto...");
+  for (const file of files) {
+    try {
+      const { dataUrl, thumb } = await processPhoto(file, new Date(), `Ocorrência${place ? " - " + place : ""}`, stampPrefix);
+      draft.photos.push({ id: crypto.randomUUID(), dataUrl, thumb, uploaded: false });
+    } catch (err) {
+      console.error(err);
+      failed++;
+    }
   }
-});
+  saveDraftNow();
+  render(true);
+  setLoading(false);
+  if (failed) showToast("Não foi possível processar a foto. Tente novamente ou escolha outra.");
+  else if (input.files.length > room) showToast(`O limite é de ${MAX_PHOTOS} fotos: as demais não foram incluídas.`, 4500);
+}
+
+cameraInput.addEventListener("change", () => addPhotos(cameraInput, ""));
+galleryInput.addEventListener("change", () => addPhotos(galleryInput, "Anexada da galeria em "));

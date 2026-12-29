@@ -552,15 +552,14 @@ input[type="text"]:focus, select:focus, textarea:focus {
 .shift-occ .func-actions, .shift-report .occ-item .func-actions { margin-top: 12px; }
 .occ-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .occ-tag { padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--bg); color: var(--text-muted); }
-.occ-tag.sev-media { background: #fff7e6; color: #7a5b16; }
-.occ-tag.sev-alta, .occ-tag.st-pendente { background: #fdecea; color: var(--danger); }
+.occ-tag.st-pendente { background: #fdecea; color: var(--danger); }
 .occ-tag.st-resolvido { background: rgba(46, 125, 79, 0.12); color: var(--success); }
 .photo-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 8px 0; }
 .photo-grid img { width: 100%; height: 130px; object-fit: cover; border-radius: 10px; display: block; }
 .choice-row { display: flex; gap: 8px; }
 .choice { flex: 1; margin: 0; }
 .choice input { position: absolute; opacity: 0; }
-.choice span { display: block; text-align: center; padding: 11px 6px; border: 1.5px solid var(--border); border-radius: 10px; color: var(--text-muted); cursor: pointer; }
+.choice span { display: flex; align-items: center; justify-content: center; height: 100%; text-align: center; padding: 11px 6px; border: 1.5px solid var(--border); border-radius: 10px; color: var(--text-muted); cursor: pointer; }
 .choice input:checked + span { background: var(--navy-800); border-color: var(--navy-800); color: #fff; }
 .choice input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
 .person-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
@@ -571,3 +570,4 @@ input[type="text"]:focus, select:focus, textarea:focus {
 .turno-pessoa input { flex: 1; min-width: 0; }
 .btn-add { width: 100%; border-color: var(--navy-600); color: var(--navy-800); }
 .team-type { width: auto; padding: 7px 10px; font-size: 12.5px; }
+.photo-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

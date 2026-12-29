@@ -424,11 +424,11 @@ create table public.shift_occurrences (
   occurred_at timestamptz not null,
   location text not null,
   category text not null,
-  severity text not null check (severity in ('baixa', 'media', 'alta')),
+  severity text not null check (severity in ('baixa', 'media', 'alta')),  -- fora de uso: o app não pede nem mostra mais
   description text not null,
   people jsonb not null default '[]',        -- [{ name, kind, unit }]
-  action_taken text,
-  notified text,
+  action_taken text,  -- só em registros antigos: hoje vai junto em description
+  notified text,      -- só em registros antigos
   status text not null default 'pendente' check (status in ('pendente', 'resolvido')),
   photo_paths text[] not null default '{}',  -- caminhos no bucket ronda-photos
   created_at timestamptz not null default now()

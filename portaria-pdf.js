@@ -1,14 +1,14 @@
 import { formatDate, formatDateTime, formatTime } from "./format.js";
 import { CONDO_NOME } from "./config.js";
 import { loadImageAsBase64, recolorLogo } from "./pdf-report.js";
-import { TURNOS, GRAVIDADES, SITUACOES, personLabel } from "./portaria-common.js";
+import { TURNOS, SITUACOES, personLabel, pendingLabel } from "./portaria-common.js";
 
 const NAVY = [11, 37, 69];
 const GOLD = [182, 141, 64];
 const GOLD_LIGHT = [212, 176, 106];
 const RED = [192, 57, 43];
 const GREEN = [46, 125, 79];
-const SEVERITY_COLOR = { baixa: [100, 116, 139], media: [166, 116, 20], alta: RED };
+
 const TITLE = "Relatório de Ocorrências";
 
 function loadImage(dataUrl) {
@@ -88,7 +88,7 @@ export async function gerarPdfPortaria({ report, colaborador, equipe, occurrence
     ["Equipe", equipe],
     ["Livro aberto em", formatDateTime(report.started_at)],
     ["Livro encerrado em", report.finished_at ? formatDateTime(report.finished_at) : "Turno em andamento"],
-    ["Ocorrências", list.length ? `${list.length} (${pendentes} pendente${pendentes === 1 ? "" : "s"})` : "Nenhuma"]
+    ["Ocorrências", list.length ? `${list.length}${pendentes ? ` (${pendingLabel(pendentes)})` : ""}` : "Nenhuma"]
   ].forEach(([label, value]) => {
     font("bold", 11.5, NAVY);
     doc.text(label + ":", margin, y);
@@ -109,7 +109,7 @@ export async function gerarPdfPortaria({ report, colaborador, equipe, occurrence
   } else {
     /* ---------------- RESUMO ---------------- */
     sectionTitle("Resumo do turno");
-    const cols = [["Nº", 8], ["Hora", 14], ["Tipo", 62], ["Local", 52], ["Gravidade", 21], ["Situação", 23]];
+    const cols = [["Nº", 8], ["Hora", 14], ["Tipo", 62], ["Local", 52], ["Situação", 44]];
     const header = () => {
       doc.setFillColor(...NAVY);
       doc.rect(margin, y, contentW, 7, "F");
@@ -122,14 +122,14 @@ export async function gerarPdfPortaria({ report, colaborador, equipe, occurrence
     list.forEach((o, i) => {
       font("normal", 8.5, [40, 40, 40]);
       const cells = [
-        String(i + 1), formatTime(o.occurred_at), o.category, o.location, GRAVIDADES[o.severity], SITUACOES[o.status]
+        String(i + 1), formatTime(o.occurred_at), o.category, o.location, SITUACOES[o.status]
       ].map((text, c) => doc.splitTextToSize(text, cols[c][1] - 2));
       const rowH = Math.max(...cells.map((c) => c.length)) * 3.7 + 2.6;
       if (y + rowH > bottom) { ensureSpace(rowH); header(); }
       let x = margin + 2;
       cells.forEach((lines, c) => {
-        const color = c === 4 ? SEVERITY_COLOR[o.severity] : c === 5 ? (o.status === "pendente" ? RED : GREEN) : [40, 40, 40];
-        font(c >= 4 ? "bold" : "normal", 8.5, color);
+        const isStatus = c === 4;
+        font(isStatus ? "bold" : "normal", 8.5, !isStatus ? [40, 40, 40] : o.status === "pendente" ? RED : GREEN);
         doc.text(lines, x, y + 4);
         x += cols[c][1];
       });
@@ -147,12 +147,9 @@ export async function gerarPdfPortaria({ report, colaborador, equipe, occurrence
       const head = doc.splitTextToSize(`${i + 1}. ${o.category}`, contentW);
       doc.text(head, margin, y);
       y += head.length * 4.8;
-      font("bold", 9, SEVERITY_COLOR[o.severity]);
-      const sev = `Gravidade ${GRAVIDADES[o.severity].toLowerCase()}`;
-      doc.text(sev, margin, y);
-      const sevW = doc.getTextWidth(sev);
+
       font("bold", 9, o.status === "pendente" ? RED : GREEN);
-      doc.text(SITUACOES[o.status], margin + sevW + 6, y);
+      doc.text(SITUACOES[o.status], margin, y);
       y += 6;
 
       labeled("Data e hora", `${formatDate(o.occurred_at)} ${formatTime(o.occurred_at)}`);

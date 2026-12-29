@@ -6,8 +6,7 @@ export const TURNOS = {
   noturno: "18:00 às 06:00",
   intermediario: "13:00 às 21:24"
 };
-export const GRAVIDADES = { baixa: "Baixa", media: "Média", alta: "Alta" };
-export const SITUACOES = { pendente: "Pendente", resolvido: "Resolvido" };
+export const SITUACOES = { resolvido: "Resolvido", pendente: "Necessário outras ações" };
 
 export const TIPOS = [
   "Barulho / perturbação",
@@ -36,6 +35,10 @@ export function personLabel(p) {
   return extra ? `${p.name} (${extra})` : p.name;
 }
 
+export function pendingLabel(n) {
+  return `${n} necessita${n > 1 ? "m" : ""} de outras ações`;
+}
+
 export function countLabel(n) {
   return n === 0 ? "sem ocorrências" : `${n} ocorrência${n > 1 ? "s" : ""}`;
 }
@@ -45,7 +48,7 @@ export function occurrenceBodyHtml(o) {
   const line = (label, value) => (value ? `<p><strong>${label}:</strong> ${escapeHtml(value)}</p>` : "");
   return `
     <div class="occ-tags">
-      <span class="occ-tag sev-${o.severity}">Gravidade ${GRAVIDADES[o.severity].toLowerCase()}</span>
+
       <span class="occ-tag st-${o.status}">${SITUACOES[o.status]}</span>
     </div>
     ${line("Local", o.location)}

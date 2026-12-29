@@ -759,7 +759,8 @@ async function loadImageSource(file) {
 }
 
 // Redimensiona a foto, desenha carimbo de data/hora e devolve dataURLs + metadados
-function processPhoto(file, now, areaName) {
+// (stampPrefix: texto antes da data, para fotos que não foram tiradas agora).
+function processPhoto(file, now, areaName, stampPrefix = "") {
   return withTimeout((async () => {
     const source = await loadImageSource(file);
     const srcW = source.width || source.naturalWidth;
@@ -790,7 +791,7 @@ function processPhoto(file, now, areaName) {
     ctx.fillText(areaName, 14, h - barH / 2 - fontSize * 0.55);
 
     ctx.font = `600 ${Math.round(fontSize * 0.86)}px Arial, sans-serif`;
-    ctx.fillText(formatDateTime(now) + " • " + CONDO_NOME, 14, h - barH / 2 + fontSize * 0.55);
+    ctx.fillText(stampPrefix + formatDateTime(now) + " • " + CONDO_NOME, 14, h - barH / 2 + fontSize * 0.55);
 
     const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
 

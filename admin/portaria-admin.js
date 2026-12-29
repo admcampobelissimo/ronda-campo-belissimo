@@ -1,7 +1,7 @@
 import { supabase } from "../supabase-client.js";
 import { formatDate, formatTime } from "../format.js";
 import { gerarPdfPortaria } from "../portaria-pdf.js";
-import { TURNOS, escapeHtml, countLabel, occurrenceBodyHtml } from "../portaria-common.js";
+import { TURNOS, escapeHtml, countLabel, pendingLabel, occurrenceBodyHtml } from "../portaria-common.js";
 
 const BUCKET = "ronda-photos";
 const listEl = document.getElementById("listaPortaria");
@@ -40,7 +40,7 @@ function statusLine(r) {
   const n = r.shift_occurrences.length;
   if (!n) return `<span>${r.finished_at ? "Sem ocorrências" : "Nenhuma ocorrência até agora"}</span>`;
   const pending = pendingOf(r);
-  return `<span class="${pending ? "occ-flag" : ""}">${countLabel(n)}${pending ? ` • ${pending} pendente${pending > 1 ? "s" : ""}` : " • tudo resolvido"}</span>`;
+  return `<span class="${pending ? "occ-flag" : ""}">${countLabel(n)}${pending ? ` • ${pendingLabel(pending)}` : " • tudo resolvido"}</span>`;
 }
 
 function render() {
@@ -92,7 +92,7 @@ async function renderItems(report, el) {
         <div class="ronda-item-title">${escapeHtml(o.category)}<span>${formatDate(o.occurred_at)} ${formatTime(o.occurred_at)}</span></div>
         ${occurrenceBodyHtml(o)}
         ${photos}
-        ${report.finished_at ? `<div class="func-actions"><button type="button" class="btn-secondary-sm" data-action="status">${o.status === "pendente" ? "Marcar como resolvido" : "Reabrir pendência"}</button></div>` : ""}
+        ${report.finished_at ? `<div class="func-actions"><button type="button" class="btn-secondary-sm" data-action="status">${o.status === "pendente" ? "Marcar como resolvido" : "Marcar como necessário outras ações"}</button></div>` : ""}
       </div>`;
   }));
   el.innerHTML = team + html.join("");
