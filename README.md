@@ -32,8 +32,9 @@ Câmera, PWA "instalar app" e o botão "Compartilhar" só funcionam em conexão 
 ## Portaria (livro de ocorrências por turno)
 
 - Equipes do tipo **Portaria** (aba Equipes do painel) não fazem ronda: o porteiro abre um turno, registra as ocorrências e encerra, gerando o PDF. Turno sem nada também é encerrado, como "sem ocorrências".
+- Equipes do tipo **Ronda e Portaria** fazem os dois, alternando por abas no topo do app.
 - O administrador acompanha na aba **Portaria**: filtra pendências, marca como resolvido, gera o PDF ou exclui.
-- Em banco já existente, rodar `migracao-portaria.sql` uma vez no SQL Editor do Supabase (banco novo: já está no `schema.sql`).
+- Em banco já existente, rodar `migracao-portaria.sql` e depois `migracao-equipe-ambos.sql`, uma vez cada, no SQL Editor do Supabase (banco novo: já está no `schema.sql`).
 - Código: `portaria*.js` e `admin/portaria-admin.js`. As listas de tipos e vínculos ficam em `portaria-common.js`.
 
 ## Observações / decisões tomadas

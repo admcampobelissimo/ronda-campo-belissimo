@@ -406,10 +406,10 @@ create policy "operacional delete own occurrence photos" on storage.objects for 
 -- migracao-portaria.sql, usado nos bancos criados antes dela)
 -- ------------------------------------------------------------
 -- O que a equipe preenche no app: o checklist de ronda (todas as atuais)
--- ou o livro de ocorrências por turno (portaria).
+-- ou o livro de ocorrências por turno (portaria), ou os dois (ambos).
 alter table public.teams
   add column report_type text not null default 'ronda'
-  check (report_type in ('ronda', 'ocorrencias'));
+  check (report_type in ('ronda', 'ocorrencias', 'ambos'));
 
 -- Um relatório por turno de cada porteiro. Turno encerrado sem nenhuma
 -- linha em shift_occurrences = turno "sem ocorrências".

@@ -112,6 +112,7 @@ function renderEquipesList() {
         <select class="team-type" data-action="tipo-equipe" aria-label="O que a equipe ${t.name} preenche">
           <option value="ronda">Ronda</option>
           <option value="ocorrencias" ${t.report_type === "ocorrencias" ? "selected" : ""}>Portaria</option>
+          <option value="ambos" ${t.report_type === "ambos" ? "selected" : ""}>Ronda e Portaria</option>
         </select>
         <button type="button" class="btn-danger-sm" data-action="excluir-equipe">Excluir</button>
       </div>
