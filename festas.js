@@ -5,7 +5,7 @@ import { formatDateTime, pad, slugify } from "./format.js";
 import { CONDO_NOME } from "./config.js";
 import {
   BUCKET, FASES, PROBLEMAS, escapeHtml, money, eventDate, eventLabel, resultText,
-  hasProblem, photoUrls, photoData, blobToDataUrl
+  hasProblem, photoUrls, photoData, blobToDataUrl, uploadPdf, pdfExists, qrHtml
 } from "./festas-common.js";
 
 const MAX_PHOTOS = 3; // por item
@@ -21,10 +21,10 @@ let records = [];      // checklists deste funcionário que ainda estão no apar
 let current = null;    // checklist sendo preenchido
 let view = "list";     // list | setup | items | sign | summary
 let urls = {};         // fotos dos itens: caminho -> endereço
-let summary = null;    // { text, blob, fileName }
+let summary = null;    // { id, phase, title, text, blob, fileName }
 let photoItem = null;  // item esperando a foto da câmera
 let stale = false;     // a lista mostrada é a cópia do aparelho (sem internet)?
-let ink = null;        // assinatura sendo feita (canvas)
+let inks = {};         // assinaturas sendo feitas: signature (morador) e employee_signature
 
 /* ---------------------------------------------------------
    ENTRADA / SAÍDA
@@ -128,7 +128,7 @@ async function sync() {
       }
       if (session && ctx === session) {
         if (sent) await refreshFestas();
-        if (view === "list") render(true);
+        if (view === "list" || view === "summary") render(true);
         updateSyncStatus();
       }
     } while (syncAgain);
@@ -158,6 +158,7 @@ function toRow(rec) {
     employee_id: rec.employee_id, employee_name: rec.employee_name,
     results, notes: rec.notes.trim(),
     signature: rec.absent ? null : rec.signature,
+    employee_signature: rec.employee_signature || null, // sem ela só o que foi finalizado antes de o app pedir
     absent_reason: rec.absent ? rec.absent_reason.trim() : null,
     finished_at: rec.finished_at
   };
@@ -175,6 +176,8 @@ async function send(rec) {
     photo.uploaded = true;
   }
   check(await supabase.from("party_inspections").upsert(toRow(rec), once));
+  // Depois da vistoria: o banco só aceita o PDF de uma vistoria já registrada.
+  if (rec.pdf) await uploadPdf(rec.id, rec.pdf);
   records = records.filter((r) => r !== rec);
   await deleteInspection(rec.id);
 }
@@ -203,8 +206,8 @@ const screens = { list: listHtml, setup: setupHtml, items: itemsHtml, sign: sign
 function render(keepScroll = false) {
   if (!ctx) return;
   root.innerHTML = screens[view]();
-  ink = null;
-  if (view === "sign") setupSignature();
+  inks = {};
+  if (view === "sign") root.querySelectorAll("[data-ink]").forEach(setupSignature);
   if (view === "items") loadItemPhotos();
   updateSyncStatus();
   if (!keepScroll) window.scrollTo(0, 0);
@@ -271,7 +274,11 @@ function listHtml() {
       <div class="card shift-occ">
         ${partyLines(p)}
         <p>Entregue por ${escapeHtml(p.entrada.employee_name)} em ${formatDateTime(p.entrada.finished_at).slice(0, 16)}</p>
-        <div class="func-actions"><button type="button" class="btn-secondary-sm" data-action="return" data-id="${p.id}">Fazer devolução (depois da festa)</button></div>
+        <div class="func-actions">
+          <button type="button" class="btn-secondary-sm" data-action="return" data-id="${p.id}">Fazer devolução (depois da festa)</button>
+          <button type="button" class="btn-secondary-sm" data-action="qr" data-id="${p.id}">QR code da entrega</button>
+        </div>
+        <div data-qr></div>
       </div>`).join("") : `<p class="admin-empty">Nenhuma festa aguardando devolução.</p>`}`;
 }
 
@@ -384,13 +391,27 @@ function signHtml() {
           <input type="text" id="ftAusente" data-rec="absent_reason" placeholder="ex: deixou a chave na portaria" value="${escapeHtml(current.absent_reason)}">
         </div>` : ""}
       <div data-sign-box ${current.absent ? "hidden" : ""}>
-        <label>Assinatura de ${escapeHtml(party.resident_name)}</label>
-        <canvas class="festa-assinatura" width="900" height="360" aria-label="Área para assinar com o dedo"></canvas>
-        <button type="button" class="occ-remove" data-action="clear-sign">Limpar assinatura</button>
+        ${inkHtml("signature", `Assinatura do morador: ${party.resident_name}`)}
       </div>
+      ${inkHtml("employee_signature", `Assinatura do funcionário: ${current.employee_name}`)}
       <button type="button" class="btn btn-primary btn-block" data-action="finish">Finalizar e gerar PDF</button>
       <button type="button" class="btn btn-link btn-block" data-action="to-items">Voltar aos itens</button>
     </div>`;
+}
+
+function inkHtml(field, label) {
+  return `
+    <label>${escapeHtml(label)}</label>
+    <canvas class="festa-assinatura" data-ink="${field}" width="900" height="360" aria-label="Área para assinar com o dedo"></canvas>
+    <button type="button" class="occ-remove" data-action="clear-sign" data-field-ink="${field}">Limpar assinatura</button>`;
+}
+
+// O link só abre depois que o PDF chega ao servidor.
+function summaryQrHtml() {
+  const rec = records.find((r) => r.id === summary.id);
+  if (!rec) return qrHtml(summary.id, summary.phase);
+  if (rec.rejected) return `<p class="festa-alerta">${escapeHtml(rec.rejected)} Este checklist não foi enviado.</p>`;
+  return `<p class="subtitle">O QR code para o morador aparece aqui assim que o checklist for enviado.</p>`;
 }
 
 function summaryHtml() {
@@ -399,6 +420,7 @@ function summaryHtml() {
       <div class="success-icon">✓</div>
       <h2>${escapeHtml(summary.title)}</h2>
       <p>${escapeHtml(summary.text)}</p>
+      ${summaryQrHtml()}
       <button type="button" class="btn btn-primary btn-block" data-action="share">Compartilhar checklist (PDF)</button>
       <button type="button" class="btn btn-secondary btn-block" data-action="download">Baixar PDF</button>
       <button type="button" class="btn btn-link btn-block" data-action="list">Voltar para a lista</button>
@@ -428,11 +450,11 @@ async function loadItemPhotos() {
 /* ---------------------------------------------------------
    ASSINATURA (dedo, caneta ou mouse)
 --------------------------------------------------------- */
-function setupSignature() {
-  const canvas = root.querySelector(".festa-assinatura");
+function setupSignature(canvas) {
   const g = canvas.getContext("2d");
   g.lineWidth = 5; g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = "#0b2545";
-  ink = { canvas, g, length: 0 };
+  const ink = { canvas, g, length: 0 };
+  inks[canvas.dataset.ink] = ink;
   const point = (e) => {
     const box = canvas.getBoundingClientRect();
     return [(e.clientX - box.left) * canvas.width / box.width, (e.clientY - box.top) * canvas.height / box.height];
@@ -444,7 +466,7 @@ function setupSignature() {
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* sem captura, o traço só para na borda */ }
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (!last || !ink) return;
+    if (!last) return;
     const next = point(e);
     g.beginPath(); g.moveTo(...last); g.lineTo(...next); g.stroke();
     ink.length += Math.hypot(next[0] - last[0], next[1] - last[1]);
@@ -471,7 +493,7 @@ function newRecord(phase, party, entrada) {
   return {
     id: crypto.randomUUID(), employee_id: ctx.profile.id, employee_name: ctx.profile.full_name,
     phase, party, entrada, entradaPhotos: {}, results: {}, notes: "",
-    absent: false, absent_reason: "", signature: null, finished_at: null
+    absent: false, absent_reason: "", signature: null, employee_signature: null, finished_at: null
   };
 }
 
@@ -537,6 +559,16 @@ const actions = {
     if (!local) await fetchEntradaPhotos(rec);
   },
 
+  async qr(btn) {
+    const { entrada } = returnable().find((p) => p.id === btn.dataset.id);
+    const box = btn.closest(".card").querySelector("[data-qr]");
+    if (box.innerHTML) { box.innerHTML = ""; return; }
+    btn.disabled = true;
+    const exists = await pdfExists(entrada.id);
+    btn.disabled = false;
+    if (exists) box.innerHTML = qrHtml(entrada.id, "entrada");
+    else if (ctx) ctx.showToast(exists === null ? "Sem internet: não foi possível abrir o QR code." : "A cópia desta entrega ainda não foi enviada. Peça ao administrador para gerar pelo painel.", 4500);
+  },
   resume(btn) {
     current = records.find((r) => r.id === btn.dataset.id);
     go("items");
@@ -592,7 +624,8 @@ const actions = {
     go("sign");
   },
   "to-items"() { go("items"); },
-  "clear-sign"() {
+  "clear-sign"(btn) {
+    const ink = inks[btn.dataset.fieldInk];
     ink.g.clearRect(0, 0, ink.canvas.width, ink.canvas.height);
     ink.length = 0;
   },
@@ -601,9 +634,11 @@ const actions = {
     const rec = current;
     const { showToast, setLoading } = ctx;
     if (rec.absent && !rec.absent_reason.trim()) { showToast("Informe por que o morador não está presente."); return; }
-    if (!rec.absent && ink.length < 150) { showToast("Falta a assinatura do morador."); return; }
+    if (!rec.absent && inks.signature.length < 150) { showToast("Falta a assinatura do morador."); return; }
+    if (inks.employee_signature.length < 150) { showToast("Falta a assinatura do funcionário."); return; }
     if (!confirm(`Finalizar a ${FASES[rec.phase].toLowerCase()}? Depois disso não será possível alterar.`)) return;
-    rec.signature = rec.absent ? null : ink.canvas.toDataURL("image/png");
+    rec.signature = rec.absent ? null : inks.signature.canvas.toDataURL("image/png");
+    rec.employee_signature = inks.employee_signature.canvas.toDataURL("image/png");
     const finishedAt = new Date().toISOString();
     setLoading(true, "Gerando PDF...");
     try {
@@ -618,9 +653,12 @@ const actions = {
         getPhoto: async (path) => local[path] || photoData(path)
       });
       rec.finished_at = finishedAt;
-      if (!(await saveLocal(rec))) { rec.finished_at = null; return; }
+      rec.pdf = blob;
+      if (!(await saveLocal(rec))) { rec.finished_at = null; rec.pdf = null; return; }
       const problems = Object.values(rec.results).filter(hasProblem).length;
       summary = {
+        id: rec.id,
+        phase: rec.phase,
         blob,
         title: `${FASES[rec.phase]} registrada!`,
         text: `${rec.party.space_name}, ${rec.party.resident_name}, festa de ${eventDate(rec.party.event_date)}: ` +

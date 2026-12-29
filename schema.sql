@@ -487,7 +487,8 @@ create policy "operacional delete own shift_occurrences" on public.shift_occurre
 -- ============================================================
 -- Fim do schema. Próximos passos (fazer nesta ordem):
 --   1) Rode este arquivo inteiro aqui no SQL Editor.
---   1b) Rode migracao-festas.sql (checklist do espaço + itens do Bistrô).
+--   1b) Rode migracao-festas.sql (checklist do espaço + itens do Bistrô) e
+--       migracao-assinatura-qrcode.sql, nessa ordem.
 --   2) Rode o arquivo seed-areas.sql (cria a equipe "Rondista"
 --      com as 43 áreas atuais).
 --   3) Authentication > Providers > Email > desligue "Confirm email".

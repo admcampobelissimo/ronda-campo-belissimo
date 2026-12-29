@@ -1,10 +1,13 @@
 // Regras e textos do checklist de festas, usados pelo app, pelo painel do
 // administrador e pelo PDF.
 import { supabase } from "./supabase-client.js";
+import { qrSvg } from "./qrcode.js";
+import { escapeHtml } from "./portaria-common.js";
 
-export { escapeHtml } from "./portaria-common.js";
+export { escapeHtml };
 
 export const BUCKET = "checklist-photos";
+const PDF_BUCKET = "checklist-pdf"; // público: quem tem o link abre
 export const FASES = { entrada: "Entrega", saida: "Devolução" };
 export const PROBLEMAS = { falta: "Falta", danificado: "Danificado", sujo: "Sujo" };
 
@@ -46,6 +49,41 @@ export function blobToDataUrl(blob) {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
+}
+
+/* Cópia do morador: um PDF por vistoria, com o id dela como nome. */
+export const pdfName = (inspectionId) => `${inspectionId}.pdf`;
+const pdfUrl = (inspectionId) => supabase.storage.from(PDF_BUCKET).getPublicUrl(pdfName(inspectionId)).data.publicUrl;
+
+export async function uploadPdf(inspectionId, blob) {
+  const { error } = await supabase.storage.from(PDF_BUCKET).upload(pdfName(inspectionId), blob, { contentType: "application/pdf" });
+  if (error && !/already exists/i.test(error.message)) throw error;
+}
+
+export async function removePdfs(inspectionIds) {
+  if (!inspectionIds.length) return;
+  const { error } = await supabase.storage.from(PDF_BUCKET).remove(inspectionIds.map(pdfName));
+  if (error) throw error;
+}
+
+// true, false, ou null se não deu para saber (sem internet).
+export async function pdfExists(inspectionId) {
+  try {
+    return (await fetch(pdfUrl(inspectionId), { method: "HEAD", cache: "no-store" })).ok;
+  } catch (err) {
+    return null;
+  }
+}
+
+export function qrHtml(inspectionId, phase) {
+  const url = pdfUrl(inspectionId);
+  return `
+    <div class="qr-box">
+      <strong>Cópia do morador: ${FASES[phase].toLowerCase()}</strong>
+      ${qrSvg(url)}
+      <p>Aponte a câmera do celular para abrir o PDF.</p>
+      <a href="${escapeHtml(url)}" target="_blank" rel="noopener">Abrir o link</a>
+    </div>`;
 }
 
 const isSiteFile = (path) => path.startsWith("assets/");

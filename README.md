@@ -59,8 +59,9 @@ vendor/           biblioteca jsPDF (local, não depende de internet após o 1º 
 
 ## Checklist do espaço (entrega e devolução ao morador)
 
-- Aba **Checklist do espaço**, para todos os funcionários, de qualquer equipe. Antes da festa, a pessoa faz a **entrega** (confere os itens e o morador assina). Depois, qualquer funcionário faz a **devolução** vendo como cada item estava. O PDF junta as duas.
+- Aba **Checklist do espaço**, para todos os funcionários, de qualquer equipe. Antes da festa, a pessoa faz a **entrega** (confere os itens e o morador e o funcionário assinam). Depois, qualquer funcionário faz a **devolução** vendo como cada item estava. O PDF junta as duas.
 - O administrador acompanha na aba **Checklist do espaço** e ali cadastra espaços, itens, fotos, quantidades, valores e o termo. Espaço sem itens não aparece no app.
+- Ao finalizar, um **QR code** dá ao morador a cópia em PDF daquela etapa. O arquivo fica no bucket público `checklist-pdf`, com nome aleatório: quem tem o link abre, sem login. Excluir o checklist no painel apaga a cópia.
 - Cada festa guarda uma cópia dos itens e do termo do dia: mudar o cadastro não altera o que já foi assinado.
-- Rodar `migracao-festas.sql` uma vez no SQL Editor do Supabase (também em banco novo, depois do `schema.sql`). Ele já cadastra o Bistrô; as fotos dos itens ficam em `assets/checklist/`.
-- Código: `festas*.js` e `admin/festas-admin.js`.
+- Rodar `migracao-festas.sql` e `migracao-assinatura-qrcode.sql`, nessa ordem, uma vez cada, no SQL Editor do Supabase (também em banco novo, depois do `schema.sql`). O primeiro já cadastra o Bistrô; as fotos dos itens ficam em `assets/checklist/`.
+- Código: `festas*.js`, `qrcode.js` e `admin/festas-admin.js`.

@@ -3,7 +3,7 @@ import { formatDateTime } from "../format.js";
 import { gerarPdfFesta } from "../festas-pdf.js";
 import {
   BUCKET, FASES, escapeHtml, money, eventLabel, resultText, hasProblem, changed,
-  lossTotal, photoUrls, photoData
+  lossTotal, photoUrls, photoData, uploadPdf, pdfExists, removePdfs, qrHtml
 } from "../festas-common.js";
 
 const listEl = document.getElementById("listaFestas");
@@ -91,6 +91,8 @@ async function renderDetails(p, el) {
       <div>
         <div class="ronda-item-title">${FASES[i.phase]}<span>${formatDateTime(i.finished_at).slice(0, 16)} • ${escapeHtml(i.employee_name)}</span></div>
         <p class="ronda-item-obs">${p.items.length - bad.length} de ${p.items.length} itens OK</p>
+        <div class="func-actions festa-qr-acao"><button type="button" class="btn-secondary-sm" data-action="qr" data-phase="${i.phase}">QR code da ${FASES[i.phase].toLowerCase()}</button></div>
+        <div data-qr></div>
         ${i.absent_reason ? `<p class="ronda-item-obs"><strong>Morador não presente:</strong> ${escapeHtml(i.absent_reason)}</p>` : ""}
         ${i.notes ? `<p class="ronda-item-obs"><strong>Observações:</strong> ${escapeHtml(i.notes)}</p>` : ""}
       </div>
@@ -118,19 +120,41 @@ async function onPartyClick(e) {
     if (!el.hidden) await renderDetails(party, el);
   } else if (target.dataset.action === "pdf") {
     await downloadPdf(party);
+  } else if (target.dataset.action === "qr") {
+    await toggleQr(party, target.dataset.phase, target.parentElement.nextElementSibling);
   } else {
     await deleteParty(party);
+  }
+}
+
+const makePdf = (p, saida) => gerarPdfFesta({
+  party: p, entrada: p.entrada, saida: saida || null,
+  getPhoto: (path) => photoData(path, "../"),
+  logoUrl: "../assets/logo.png"
+});
+
+// Mostra o QR code; se a cópia do morador não existe (vistoria anterior ao
+// QR code), gera e envia agora.
+async function toggleQr(p, phase, box) {
+  if (box.innerHTML) { box.innerHTML = ""; return; }
+  ui.setLoading(true, "Preparando QR code...");
+  try {
+    const exists = await pdfExists(p[phase].id);
+    if (exists === null) throw new Error("sem internet");
+    if (!exists) await uploadPdf(p[phase].id, await makePdf(p, phase === "saida" ? p.saida : null));
+    box.innerHTML = qrHtml(p[phase].id, phase);
+  } catch (err) {
+    console.error(err);
+    ui.showToast("Não foi possível gerar o QR code: " + err.message, 4500);
+  } finally {
+    ui.setLoading(false);
   }
 }
 
 async function downloadPdf(p) {
   ui.setLoading(true, "Gerando PDF...");
   try {
-    const blob = await gerarPdfFesta({
-      party: p, entrada: p.entrada, saida: p.saida || null,
-      getPhoto: (path) => photoData(path, "../"),
-      logoUrl: "../assets/logo.png"
-    });
+    const blob = await makePdf(p, p.saida);
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -146,9 +170,11 @@ async function downloadPdf(p) {
 }
 
 async function deleteParty(p) {
-  if (!confirm(`Excluir o checklist de ${p.resident_name}? Isso apaga a entrega, a devolução, as assinaturas e as fotos, e não pode ser desfeito.`)) return;
+  if (!confirm(`Excluir o checklist de ${p.resident_name}? Isso apaga a entrega, a devolução, as assinaturas, as fotos e a cópia do morador (o QR code para de funcionar), e não pode ser desfeito.`)) return;
   ui.setLoading(true, "Excluindo...");
   try {
+    // Primeiro a cópia pública: se falhar, nada foi apagado e dá para repetir.
+    await removePdfs(p.party_inspections.map((i) => i.id));
     const { error } = await supabase.from("parties").delete().eq("id", p.id);
     if (error) throw error;
     const paths = p.party_inspections.flatMap((i) => Object.values(i.results).flatMap((r) => r.photo_paths || []));

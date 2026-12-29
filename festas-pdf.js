@@ -224,6 +224,7 @@ export async function gerarPdfFesta({ party, entrada, saida, getPhoto, logoUrl =
       font("normal", 9.5, RED);
       doc.text(doc.splitTextToSize(`Morador não presente: ${inspection.absent_reason}`, 80), margin, y + 8);
     }
+    if (inspection.employee_signature) doc.addImage(inspection.employee_signature, "PNG", margin + 98, y, 75, 30);
     y += 31;
     doc.setDrawColor(120);
     doc.line(margin, y, margin + 82, y);
